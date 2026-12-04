@@ -26,6 +26,7 @@ impl ItemResolver {
             probe: None,
             dialog_folder: None,
             pane_folder: None,
+            other_manager_folder: None,
             list_view: None,
         };
         resolver.rebuild_automation_parts();

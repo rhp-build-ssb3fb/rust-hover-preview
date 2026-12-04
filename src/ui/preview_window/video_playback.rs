@@ -1331,6 +1331,11 @@ fn start_mpv_video_playback(
         !behind_the_host,
         traced,
     );
+    // A pin that asked for another speed with `[` or `]` has its next player begun at it.
+    let pin_speed = mpv_ipc::pin_speed_percent();
+    if pin_speed != 100 {
+        args.push(format!("--speed={:.2}", f64::from(pin_speed) / 100.0));
+    }
     if must_not_activate {
         if let Some(switch) = video_launch::hover_focus_switch(video_launch::the_focus_on_support())
         {

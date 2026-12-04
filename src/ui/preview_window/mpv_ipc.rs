@@ -28,7 +28,7 @@
 //! `set_volume`). The name is unique per launch (a counter) so two previews could never share one.
 
 use std::os::windows::io::AsRawHandle;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use windows::Win32::Foundation::{BOOL, HANDLE};
@@ -377,6 +377,33 @@ pub(super) fn set_muted(pid: u32, muted: bool) -> bool {
     write(
         pid,
         format!(r#"{{"command":["set_property","mute",{muted}],"async":true}}"#) + "\n",
+    )
+}
+
+/// The speed the pin asks its film to play at, in hundredths: `100` is the film's own pace.
+///
+/// Kept here rather than on the player because a relaunch begins a player again, and a player begun
+/// without being told its speed plays at 1.0 (see `video_playback::start_mpv_video_playback`).
+static PIN_SPEED_PERCENT: AtomicU32 = AtomicU32::new(100);
+
+/// The speed, in hundredths, the pin last asked for (`100` where it asked for none).
+pub(super) fn pin_speed_percent() -> u32 {
+    PIN_SPEED_PERCENT.load(Ordering::SeqCst)
+}
+
+/// Write down the speed the pin asks for, so the next player begun is given it.
+pub(super) fn remember_pin_speed_percent(percent: u32) {
+    PIN_SPEED_PERCENT.store(percent, Ordering::SeqCst);
+}
+
+/// Ask a running mpv to play at `percent` hundredths of its file's own pace.
+pub(super) fn set_speed(pid: u32, percent: u32) -> bool {
+    write(
+        pid,
+        format!(
+            r#"{{"command":["set_property","speed",{:.2}],"async":true}}"#,
+            f64::from(percent) / 100.0
+        ) + "\n",
     )
 }
 

@@ -1542,6 +1542,47 @@ pub(super) fn toggle_pinned_by_key(
     toggle_the_player_on_screen(started, offset, paused);
 }
 
+/// Whether the pin has asked its film to be silent with the `M` key.
+static PIN_KEY_MUTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// What `M` asks of a pinned film: its sound off, or back on.
+///
+/// Written to the player that is running and nothing else: the playback guard owns the level and
+/// takes a mute off a launch that asked for a level, so this is a switch for the film in hand and
+/// not one a relaunch carries over.
+pub(super) fn toggle_pinned_mute() {
+    let pid = VIDEO_PID.load(Ordering::SeqCst);
+    if pid == 0 {
+        return;
+    }
+    let muted = !PIN_KEY_MUTED.load(Ordering::SeqCst);
+    if mpv_ipc::set_muted(pid, muted) {
+        PIN_KEY_MUTED.store(muted, Ordering::SeqCst);
+    }
+}
+
+/// What `[` and `]` ask of a pinned film: a tenth slower or faster, between a quarter and four times
+/// its own pace. The speed is written down first, so a relaunch is begun at it.
+pub(super) fn step_pinned_speed(faster: bool) {
+    let now = mpv_ipc::pin_speed_percent();
+    let next = if faster {
+        (now + 10).min(400)
+    } else {
+        now.saturating_sub(10).max(25)
+    };
+    mpv_ipc::remember_pin_speed_percent(next);
+    let pid = VIDEO_PID.load(Ordering::SeqCst);
+    if pid != 0 {
+        mpv_ipc::set_speed(pid, next);
+    }
+}
+
+/// Give the pin's `M` and `[` `]` back to their defaults, which is where a closed pin leaves them.
+pub(super) fn forget_pinned_mute_and_speed() {
+    PIN_KEY_MUTED.store(false, Ordering::SeqCst);
+    mpv_ipc::remember_pin_speed_percent(100);
+}
+
 /// Answer a play/pause against the player the file on screen is actually played by.
 ///
 /// It is the same match the pin's own bar and card press through, read out of the same place: a

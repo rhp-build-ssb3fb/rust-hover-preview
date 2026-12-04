@@ -1,0 +1,23 @@
+name: Build exe
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/build-exe.yml"
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release
+        run: cargo build --release 2>&1 | Tee-Object build.log
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rust-hover-preview-exe
+          path: |
+            target/release/*.exe
+            build.log

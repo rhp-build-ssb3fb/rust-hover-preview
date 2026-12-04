@@ -3549,7 +3549,7 @@ pub(crate) fn a_q_dir_is_previewed(hwnd: HWND) -> bool {
 /// procedure reads it to answer the keys that reach it (see
 /// `preview_window::pinned_key_message_command`). A key listed on one side and not the other is a key one
 /// of them acts on and the other one throws away.
-pub(crate) const PIN_KEY_COMMANDS: [(i32, u8); 16] = [
+pub(crate) const PIN_KEY_COMMANDS: [(i32, u8); 17] = [
     (0x25, 0),  // VK_LEFT   -> Previous
     (0x27, 1),  // VK_RIGHT  -> Next
     (0x1B, 2),  // VK_ESCAPE -> Close
@@ -3566,6 +3566,7 @@ pub(crate) const PIN_KEY_COMMANDS: [(i32, u8); 16] = [
     (0x4D, 13), // VK_M      -> ToggleMute
     (0xDB, 14), // VK_OEM_4  -> SpeedDown
     (0xDD, 15), // VK_OEM_6  -> SpeedUp
+    (0x46, 16), // VK_F      -> Fullscreen
 ];
 
 /// How many commands `PIN_KEY_COMMANDS` names, which is how many counters are kept for them.
@@ -3573,7 +3574,7 @@ pub(crate) const PIN_KEY_COMMANDS: [(i32, u8); 16] = [
 /// Named rather than written as the `13` of an array length so that a command added to the table above is
 /// a command this count has to be told about, rather than one whose presses are counted into a counter
 /// that was never reserved for it.
-pub(crate) const PIN_COMMAND_COUNT: usize = 16;
+pub(crate) const PIN_COMMAND_COUNT: usize = 17;
 
 /// How many Win chords the pin answers, which is how many counters are kept for them: the pin's own
 /// minimize, and its window carried to the display on either side, in that order (see

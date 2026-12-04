@@ -440,7 +440,7 @@ diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explo
          }
 diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explorer_hook.rs rhp-arke/src/shell/explorer_hook.rs
 --- rust-hover-preview/src/shell/explorer_hook.rs	2026-12-04 14:12:00.809971431 +0200
-+++ rhp-arke/src/shell/explorer_hook.rs	2026-12-04 14:21:45.838776594 +0200
++++ rhp-arke/src/shell/explorer_hook.rs	2026-12-04 16:28:49.446673225 +0200
 @@ -53,6 +53,7 @@
  mod list_view;
  mod locations;
@@ -449,18 +449,68 @@ diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explo
  mod pin_front;
  mod pin_watch;
  mod probe_trace;
-@@ -173,6 +174,7 @@
+@@ -173,6 +174,13 @@
  use pin_watch::*;
  pub(crate) use probe_trace::note_pin_click;
  use probe_trace::*;
 +use other_manager::*;
++
++/// A line in `%TEMP%\rhp-other-manager.log`, for the roads outside this module that answer a hover —
++/// the preview shortcut's own flip, which says whether the key was answered at all.
++pub(crate) fn note_other_log(line: &str) {
++    other_manager::other_log(line);
++}
  use q_dir::*;
  use resolver::*;
  use shell_views::*;
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/key_input.rs rhp-arke/src/shell/key_input.rs
+--- rust-hover-preview/src/shell/key_input.rs	2026-12-04 14:12:00.811860241 +0200
++++ rhp-arke/src/shell/key_input.rs	2026-12-04 16:28:49.446438914 +0200
+@@ -858,7 +858,12 @@
+             Presses::Once(&TOGGLE_PRESSES),
+             vk,
+             down,
+-            crate::shell::window_classes::the_foreground_is_explorer,
++            // **The shortcut belongs to the listing, and the listing is not always the window in
++            // front.** A manager read through UI Automation is hovered without being activated, so a
++            // key pressed over one is read off the pointer as well. Only such a manager is added: an
++            // Explorer window keeps the foreground's own answer, and nothing about it changes.
++            || crate::shell::window_classes::the_foreground_is_explorer()
++                || crate::shell::window_classes::an_other_manager_is_under_the_pointer,
+         ) {
+             crate::app::seam::wake_preview_loop();
+         }
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/tray/commands/toggles.rs rhp-arke/src/shell/tray/commands/toggles.rs
+--- rust-hover-preview/src/shell/tray/commands/toggles.rs	2026-12-04 14:12:00.813197591 +0200
++++ rhp-arke/src/shell/tray/commands/toggles.rs	2026-12-04 16:28:49.446874747 +0200
+@@ -395,9 +395,13 @@
+ }
+ 
+ pub(crate) fn toggle_preview_enabled() {
+-    commit_config(|config| {
++    let enabled = commit_config(|config| {
+         config.preview_enabled = !config.preview_enabled;
++        config.preview_enabled
+     });
++    // A shortcut that was answered leaves this line; one that was never counted leaves none, which is
++    // what tells a hover that ignores the key from a key that never reached the switch.
++    crate::shell::explorer_hook::note_other_log(&format!("preview shortcut: previews {}", if enabled { "on" } else { "off" }));
+ }
+ 
+ /// Whether the app asks GitHub for a newer release on its own: the `System → Check
 diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/window_classes.rs rhp-arke/src/shell/window_classes.rs
 --- rust-hover-preview/src/shell/window_classes.rs	2026-12-04 14:12:00.813197591 +0200
-+++ rhp-arke/src/shell/window_classes.rs	2026-12-04 14:21:45.864609047 +0200
-@@ -285,6 +285,40 @@
++++ rhp-arke/src/shell/window_classes.rs	2026-12-04 16:28:46.787397289 +0200
+@@ -25,7 +25,7 @@
+ use windows::Win32::Graphics::Gdi::ScreenToClient;
+ use windows::Win32::UI::WindowsAndMessaging::{
+     ChildWindowFromPointEx, FindWindowExW, GetAncestor, GetClassNameW, GetDlgItem,
+-    GetForegroundWindow, GetWindow, GetWindowRect, IsWindowVisible, WindowFromPoint,
++    GetCursorPos, GetForegroundWindow, GetWindow, GetWindowRect, IsWindowVisible, WindowFromPoint,
+     CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, GA_ROOT, GW_HWNDNEXT,
+ };
+ 
+@@ -285,6 +285,60 @@
      }
  }
  
@@ -495,6 +545,26 @@ diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/windo
 +                    .zip(class.iter())
 +                    .all(|(ch, b)| *ch < 0x80 && (*ch as u8).eq_ignore_ascii_case(b))
 +        })
++    }
++}
++
++/// Whether the pointer is over the frame of a file manager in `OTHER_MANAGER_CLASSES` right now.
++///
++/// **A shortcut is the listing's, and the listing is not always the window in front.** A manager
++/// read through UI Automation is hovered without ever being activated — the pointer answers hovers,
++/// and activation is a click's business — so a key read off `GetForegroundWindow` alone is answered
++/// with whatever program was last clicked, and it does nothing in the listing the user is working in.
++/// Asked of the window under the pointer instead, whose frame's class is the whole of the test: one
++/// `GetCursorPos`, one `WindowFromPoint` and one class compare, no lock and no allocation, so a
++/// low-level hook may ask it (see `the_window_under_the_point` and `other_manager_class_matches`).
++pub(crate) fn an_other_manager_is_under_the_pointer() -> bool {
++    unsafe {
++        let mut point = POINT::default();
++        if GetCursorPos(&mut point).is_err() {
++            return false;
++        }
++        let under = the_window_under_the_point(point);
++        !under.is_invalid() && other_manager_class_matches(under)
 +    }
 +}
 +

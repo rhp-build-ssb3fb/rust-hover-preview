@@ -285,6 +285,40 @@ pub(crate) fn explorer_class_matches(hwnd: HWND) -> bool {
     }
 }
 
+/// Window classes of file managers other than Explorer that are read through UI Automation.
+/// Adding a manager is adding its top-level window class here.
+///
+/// - `ArkeWindow`: Arke (github.com/Koimsurai/Arke), a GPUI app that registers this class itself.
+/// - `Zed::Window`: the class GPUI registers by default, which a manager built on stock GPUI (rustyfiles
+///   is one) carries; a window of it that exposes no list rows is simply never answered.
+const OTHER_MANAGER_CLASSES: &[&[u8]] = &[b"arkewindow", b"zed::window"];
+
+/// Whether a window is the frame of a file manager in `OTHER_MANAGER_CLASSES`: one `GetClassNameW` on
+/// the frame, no lock and no allocation, so a low-level hook may ask it. The class is matched whole, so a
+/// popup class (`ArkeWindow.Popup`) is not the frame.
+pub(crate) fn other_manager_class_matches(hwnd: HWND) -> bool {
+    let frame = the_frame_of(hwnd);
+    if frame.is_invalid() {
+        return false;
+    }
+
+    unsafe {
+        let mut class_name = [0u16; 64];
+        let len = GetClassNameW(frame, &mut class_name);
+        if len <= 0 {
+            return false;
+        }
+        let class_name = &class_name[..len as usize];
+        OTHER_MANAGER_CLASSES.iter().any(|class| {
+            class_name.len() == class.len()
+                && class_name
+                    .iter()
+                    .zip(class.iter())
+                    .all(|(ch, b)| *ch < 0x80 && (*ch as u8).eq_ignore_ascii_case(b))
+        })
+    }
+}
+
 /// The control id of the name field every Common Item Dialog carries — `File name:` on an Open or
 /// a Save As, `Folder:` on a folder pick. It is what tells a file dialog from the other windows drawn
 /// in the same class: a message box has a `Static` and buttons and no name field at all, and a

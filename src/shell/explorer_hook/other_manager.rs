@@ -15,6 +15,31 @@ use windows::Win32::UI::WindowsAndMessaging::GetWindowTextW;
 
 use super::*;
 
+/// A line in `%TEMP%\\rhp-other-manager.log`, so a hover that is not answered says where it stopped. The same line twice
+/// in a row is written once, and the file stops growing at 256 KB. Never fails.
+pub(super) fn other_log(line: &str) {
+    use std::io::Write;
+    use std::sync::Mutex;
+    static LAST: Mutex<String> = Mutex::new(String::new());
+    if let Ok(mut last) = LAST.lock() {
+        if *last == line {
+            return;
+        }
+        *last = line.to_string();
+    }
+    let path = std::env::temp_dir().join("rhp-other-manager.log");
+    if std::fs::metadata(&path).map(|m| m.len() > 256 * 1024).unwrap_or(false) {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() % 86400)
+            .unwrap_or(0);
+        let _ = writeln!(file, "{:02}:{:02}:{:02} {}", secs / 3600, secs / 60 % 60, secs % 60, line);
+    }
+}
+
 /// How many link or edit elements of a window are read before the walk is given up on.
 const THE_MOST_ELEMENTS_READ: i32 = 64;
 
@@ -47,9 +72,15 @@ pub(super) fn other_manager_folder(resolver: &mut ItemResolver, frame: isize) ->
 }
 
 fn read_folder(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
-    folder_from_the_title(frame)
+    let answer = folder_from_the_title(frame)
         .or_else(|| folder_from_fields(resolver, frame))
-        .or_else(|| folder_from_crumbs(resolver, frame))
+        .or_else(|| folder_from_crumbs(resolver, frame));
+    other_log(&format!(
+        "folder of frame {:?} -> {}",
+        frame.0,
+        answer.as_deref().map_or_else(|| "none".to_string(), |p| p.display().to_string())
+    ));
+    answer
 }
 
 /// A folder out of the window's title: the whole title, or any ` - ` separated piece of it, that
@@ -98,6 +129,7 @@ fn folder_from_fields(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
                 continue;
             };
             let texts = [element_value(&element), element_name(&element)];
+            other_log(&format!("edit field: value={:?} name={:?}", texts[0], texts[1]));
             if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
                 return Some(path);
             }
@@ -138,15 +170,24 @@ fn folder_from_crumbs(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
         }
     }
 
-    // The crumbs are one row: those on the row of the first one the window reports, left to right.
+    // Every row of links is tried, topmost first, because the window may hold links above the path bar
+    // (a title bar, a sidebar): the row that reads as a folder that is there is the answer.
     crumbs.sort();
-    let row_top = crumbs.first()?.0;
-    let names: Vec<&str> = crumbs
-        .iter()
-        .filter(|(top, _, _)| (*top - row_top).abs() <= 8)
-        .map(|(_, _, name)| name.as_str())
-        .collect();
-    folder_from_crumb_names(&names)
+    let mut rows: Vec<(i32, Vec<&str>)> = Vec::new();
+    for (top, _, name) in &crumbs {
+        let same_row = rows.last().is_some_and(|(row_top, _)| (*top - *row_top).abs() <= 8);
+        if same_row {
+            if let Some((_, names)) = rows.last_mut() {
+                names.push(name.as_str());
+            }
+        } else {
+            rows.push((*top, vec![name.as_str()]));
+        }
+    }
+    for (top, names) in &rows {
+        other_log(&format!("link row at y={top}: {names:?}"));
+    }
+    rows.iter().find_map(|(_, names)| folder_from_crumb_names(names))
 }
 
 /// The folder a row of crumb names stands for, where one of the leading names is a drive.
@@ -199,20 +240,32 @@ pub(super) fn item_path(
     window: &ItemWindow,
     item: &HoveredItem,
 ) -> Option<PathBuf> {
+    other_log(&format!("row name {:?}", item.name));
     if let Some(path) = resolve_media_path_from_text(&item.name) {
+        other_log(&format!("row name is a path: {}", path.display()));
         return Some(path);
     }
     let name = item.name.trim();
     if name.is_empty() || is_container_name(name) {
+        other_log("row name is empty or a container: no answer");
         return None;
     }
 
-    let folder = other_manager_folder(resolver, window.frame)?;
+    let Some(folder) = other_manager_folder(resolver, window.frame) else {
+        other_log("no folder could be read from the window: no answer");
+        return None;
+    };
     let answer = candidate_names(name)
         .into_iter()
         .filter(|candidate| !folder.join(candidate).is_dir())
         .find_map(|candidate| normalize_media_path(folder.join(candidate)));
 
+    other_log(&format!(
+        "row {:?} in {} -> {}",
+        name,
+        folder.display(),
+        answer.as_deref().map_or_else(|| "no previewable file".to_string(), |p| p.display().to_string())
+    ));
     note_pin_click!(
         "other manager item  {}  in {}  -> {}",
         name,

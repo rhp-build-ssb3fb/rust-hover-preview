@@ -22,8 +22,8 @@
 use super::page_marks::READ_ONLY_PILL_GAP_PIXELS;
 use super::primitives::{
     caption_style, draw_chevron, draw_cross, draw_detached_window, draw_open_with,
-    draw_open_with_list, draw_pin_top, fill_box, measure_text, stroke_box, surface_pixels,
-    ChromePalette, GLYPH_PIXELS, GLYPH_STROKE_PIXELS,
+    draw_open_with_list, draw_pin_top, draw_pushpin, fill_box, measure_text, stroke_box,
+    surface_pixels, ChromePalette, GLYPH_PIXELS, GLYPH_STROKE_PIXELS,
 };
 use crate::text::text_paint::{self, DibSurface};
 use std::cell::RefCell;
@@ -91,6 +91,15 @@ pub(crate) enum CaptionButton {
     /// way into a second program when the default is the wrong one — the button beside it can
     /// only ever reach the one the Shell has already chosen.
     OpenWithList,
+    /// Whether a press anywhere outside the pin closes it: the pin a hand presses into the page, and
+    /// presses again to take back out.
+    ///
+    /// **Pressed is pinned, and the two states are the whole of the option** (see
+    /// `config::pin_click_outside_dismiss`). A pinned preview stands until its own close button or
+    /// this button; an unpinned one comes down on the first press outside every window of ours, the
+    /// way a hover is let go of. The choice is kept, so the next pin comes up the way this one was
+    /// left.
+    Pin,
     /// Keep the pinned window on top of all other windows.
     AlwaysOnTop,
     /// Hand this window to a process of its own, where the file in it is nobody's preview: no
@@ -154,22 +163,24 @@ pub(crate) struct Caption<'a> {
 /// That order is the order they are given up in, reversed, which is why it is written down once
 /// (see `button_boxes`): close is the last button on the right and the last to go.
 fn caption_button_kinds(maximizable: bool) -> &'static [CaptionButton] {
-    const MAXIMIZABLE_KINDS: [CaptionButton; 9] = [
+    const MAXIMIZABLE_KINDS: [CaptionButton; 10] = [
         CaptionButton::Previous,
         CaptionButton::Next,
         CaptionButton::OpenWith,
         CaptionButton::OpenWithList,
+        CaptionButton::Pin,
         CaptionButton::AlwaysOnTop,
         CaptionButton::Detach,
         CaptionButton::Minimize,
         CaptionButton::Maximize,
         CaptionButton::Close,
     ];
-    const KINDS: [CaptionButton; 8] = [
+    const KINDS: [CaptionButton; 9] = [
         CaptionButton::Previous,
         CaptionButton::Next,
         CaptionButton::OpenWith,
         CaptionButton::OpenWithList,
+        CaptionButton::Pin,
         CaptionButton::AlwaysOnTop,
         CaptionButton::Detach,
         CaptionButton::Minimize,
@@ -631,9 +642,13 @@ fn paint_button(
     // as `Caption::detachable` answered the other way: the mark keeps saying what became of the window,
     // in the same ink and the same wash as the pin beside it, while a press on it reaches
     // `pin_detach::detach_the_pinned_window` and is refused there.
+    //
+    // The pin is the third of them, and it says the other way round: the mark is the setting itself,
+    // so a pin that stays wears the state and one that a press outside lets go of is a bare button.
     let wearing_state = match button.kind {
         CaptionButton::AlwaysOnTop => caption.always_on_top,
         CaptionButton::Detach => !caption.detachable,
+        CaptionButton::Pin => !crate::config::pin_click_outside_dismiss(),
         _ => false,
     };
 
@@ -724,6 +739,7 @@ pub(super) fn paint_glyph(
         CaptionButton::OpenWithList => {
             draw_open_with_list(buffer, width, center_x, center_y, glyph, stroke, ink)
         }
+        CaptionButton::Pin => draw_pushpin(buffer, width, center_x, center_y, glyph, stroke, ink),
         CaptionButton::AlwaysOnTop => {
             draw_pin_top(buffer, width, center_x, center_y, glyph, stroke, ink)
         }

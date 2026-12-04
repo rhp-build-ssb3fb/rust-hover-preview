@@ -1,0 +1,423 @@
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/app/seam.rs rhp-arke/src/app/seam.rs
+--- rust-hover-preview/src/app/seam.rs	2026-12-04 14:12:00.794464296 +0200
++++ rhp-arke/src/app/seam.rs	2026-12-04 14:21:45.851431092 +0200
+@@ -3456,6 +3456,14 @@
+         || a_dialog_is_previewed(hwnd)
+         || an_everything_is_previewed(hwnd)
+         || a_q_dir_is_previewed(hwnd)
++        || an_other_manager_is_previewed(hwnd)
++}
++
++/// Whether `hwnd` is the frame of a file manager other than Explorer that is read through UI Automation
++/// (see `explorer_hook::other_manager`). It is the class alone, which asks the desktop one question and
++/// takes no lock, so a low-level hook may call it; such a frame is never Explorer's own.
++pub(crate) fn an_other_manager_is_previewed(hwnd: HWND) -> bool {
++    crate::shell::window_classes::other_manager_class_matches(hwnd)
+ }
+ 
+ /// Whether `hwnd` is a browse dialog the app previews in right now — the dialog half of
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explorer_hook/locations.rs rhp-arke/src/shell/explorer_hook/locations.rs
+--- rust-hover-preview/src/shell/explorer_hook/locations.rs	2026-12-04 14:12:00.810062262 +0200
++++ rhp-arke/src/shell/explorer_hook/locations.rs	2026-12-04 14:21:53.900113222 +0200
+@@ -372,6 +372,17 @@
+         });
+     }
+ 
++    // **Another manager's place is its frame and the folder its window shows**, as a pane's is: a frame
++    // registers no Shell view, and a folder that changes is a place that changed.
++    if window.is(Listing::OtherManager) {
++        return Some(ActiveShellViewContext {
++            shell_view_hwnd: window.frame,
++            location_url: None,
++            folder_path: other_manager_folder(resolver, window.frame)
++                .map(|folder| folder.to_string_lossy().to_string()),
++        });
++    }
++
+     let remembered = resolver.remembered_view(window.frame);
+     let registrations = shell_window_count(resolver);
+ 
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explorer_hook/other_manager.rs rhp-arke/src/shell/explorer_hook/other_manager.rs
+--- rust-hover-preview/src/shell/explorer_hook/other_manager.rs	1970-01-01 02:00:00.000000000 +0200
++++ rhp-arke/src/shell/explorer_hook/other_manager.rs	2026-12-04 14:21:32.460113222 +0200
+@@ -0,0 +1,248 @@
++//! File managers that are not Explorer, Everything or Q-Dir: the hovered row is read through UI
++//! Automation, and the folder it sits in is read from the window.
++//!
++//! **No manager is assumed to give a path.** A row of such a program reports a display name (Arke
++//! reports `name, type, size, date` as the one name), and the folder is the window's own: an address
++//! field's text, a breadcrumb of links, or a title that is a folder. The answer is a file only where
++//! the file is there to vouch for it (`normalize_media_path` reads its own entry), so a manager that
++//! tells this reader nothing leaves the hover unanswered and Explorer's road is never touched.
++//!
++//! The managers it is tried on are the classes in `window_classes::other_manager_class_matches`;
++//! adding one is adding its window class there.
++
++use windows::Win32::UI::Accessibility::UIA_HyperlinkControlTypeId;
++use windows::Win32::UI::WindowsAndMessaging::GetWindowTextW;
++
++use super::*;
++
++/// How many link or edit elements of a window are read before the walk is given up on.
++const THE_MOST_ELEMENTS_READ: i32 = 64;
++
++/// The folder a window is showing, memoized per frame for `FOLDER_PROBE_MS` (see `dialog_folder`).
++pub(super) fn other_manager_folder(resolver: &mut ItemResolver, frame: isize) -> Option<PathBuf> {
++    let frame_window = HWND(frame as *mut core::ffi::c_void);
++    if frame_window.is_invalid() {
++        return None;
++    }
++
++    let kept = resolver
++        .other_manager_folder
++        .as_ref()
++        .filter(|memo| {
++            memo.frame == frame && memo.read_at.elapsed() < Duration::from_millis(FOLDER_PROBE_MS)
++        })
++        .map(|memo| memo.answer.clone());
++    if let Some(answer) = kept {
++        return answer;
++    }
++
++    let answer = read_folder(resolver, frame_window);
++    resolver.other_manager_folder = Some(DialogFolderMemo {
++        frame,
++        answer: answer.clone(),
++        read_at: Instant::now(),
++    });
++
++    answer
++}
++
++fn read_folder(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
++    folder_from_the_title(frame)
++        .or_else(|| folder_from_fields(resolver, frame))
++        .or_else(|| folder_from_crumbs(resolver, frame))
++}
++
++/// A folder out of the window's title: the whole title, or any ` - ` separated piece of it, that
++/// names a folder that is there.
++fn folder_from_the_title(frame: HWND) -> Option<PathBuf> {
++    let mut text = [0u16; 1024];
++    let len = unsafe { GetWindowTextW(frame, &mut text) }.max(0) as usize;
++    let title = String::from_utf16_lossy(&text[..len.min(text.len())]);
++    folder_in_text(&title)
++}
++
++/// The folder a piece of text names, whole or as one of its ` - ` / ` | ` parts.
++pub(super) fn folder_in_text(text: &str) -> Option<PathBuf> {
++    let text = text.trim();
++    let whole = std::iter::once(text);
++    let parts = text.split(" - ").chain(text.split(" | "));
++    whole
++        .chain(parts)
++        .map(|piece| {
++            let piece = piece.trim();
++            piece.strip_prefix("Address: ").unwrap_or(piece).trim()
++        })
++        .filter(|piece| is_valid_file_path(piece))
++        .map(PathBuf::from)
++        .find(|path| path.is_absolute() && path.is_dir())
++}
++
++/// A folder out of an address field: an edit element, or a link or text, whose value or name is a
++/// folder that is there.
++fn folder_from_fields(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
++    let automation = resolver.automation.as_ref()?;
++    let cache = resolver.cache.as_ref()?;
++    unsafe {
++        let root = automation.ElementFromHandle(frame).ok()?;
++        let condition = automation
++            .CreatePropertyCondition(
++                UIA_ControlTypePropertyId,
++                &VARIANT::from(UIA_EditControlTypeId.0),
++            )
++            .ok()?;
++        let found = root
++            .FindAllBuildCache(TreeScope_Subtree, &condition, cache)
++            .ok()?;
++        for index in 0..found.Length().unwrap_or(0).min(THE_MOST_ELEMENTS_READ) {
++            let Ok(element) = found.GetElement(index) else {
++                continue;
++            };
++            let texts = [element_value(&element), element_name(&element)];
++            if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
++                return Some(path);
++            }
++        }
++    }
++    None
++}
++
++/// A folder out of a breadcrumb: the link elements in the top part of the window, left to right,
++/// joined onto the drive the first of them names. Anything that does not join into a folder that is
++/// there (a hidden crumb, a localized name) answers nothing.
++fn folder_from_crumbs(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
++    let automation = resolver.automation.as_ref()?;
++    let cache = resolver.cache.as_ref()?;
++    let mut crumbs: Vec<(i32, i32, String)> = Vec::new();
++    unsafe {
++        let root = automation.ElementFromHandle(frame).ok()?;
++        let condition = automation
++            .CreatePropertyCondition(
++                UIA_ControlTypePropertyId,
++                &VARIANT::from(UIA_HyperlinkControlTypeId.0),
++            )
++            .ok()?;
++        let found = root
++            .FindAllBuildCache(TreeScope_Subtree, &condition, cache)
++            .ok()?;
++        for index in 0..found.Length().unwrap_or(0).min(THE_MOST_ELEMENTS_READ) {
++            let Ok(element) = found.GetElement(index) else {
++                continue;
++            };
++            let (Some(bounds), Some(name)) = (element_bounds(&element), element_name(&element))
++            else {
++                continue;
++            };
++            if bounds.right > bounds.left && !name.trim().is_empty() {
++                crumbs.push((bounds.top, bounds.left, name.trim().to_string()));
++            }
++        }
++    }
++
++    // The crumbs are one row: those on the row of the first one the window reports, left to right.
++    crumbs.sort();
++    let row_top = crumbs.first()?.0;
++    let names: Vec<&str> = crumbs
++        .iter()
++        .filter(|(top, _, _)| (*top - row_top).abs() <= 8)
++        .map(|(_, _, name)| name.as_str())
++        .collect();
++    folder_from_crumb_names(&names)
++}
++
++/// The folder a row of crumb names stands for, where one of the leading names is a drive.
++///
++/// A crumb row may start with places that are not on the path (`This PC`, `Home`), so the path is
++/// started at the first name that reads as a drive — `C:`, `C:\` or `Local Disk (C:)` — and every
++/// name after it is a folder. The result is only an answer where it is a folder that is there.
++pub(super) fn folder_from_crumb_names(names: &[&str]) -> Option<PathBuf> {
++    let start = names.iter().position(|name| drive_of(name).is_some())?;
++    let mut path = PathBuf::from(format!("{}\\", drive_of(names[start])?));
++    for name in &names[start + 1..] {
++        path.push(name.trim_matches(['\\', '/']));
++    }
++    path.is_dir().then_some(path)
++}
++
++/// The drive a crumb names: `C:` out of `C:`, `C:\` or a label that ends in `(C:)`.
++fn drive_of(name: &str) -> Option<String> {
++    let name = name.trim();
++    let letter_of = |text: &str| {
++        let mut chars = text.chars();
++        let letter = chars.next().filter(char::is_ascii_alphabetic)?;
++        (chars.next() == Some(':')).then(|| format!("{}:", letter.to_ascii_uppercase()))
++    };
++    let bare = name.trim_end_matches(['\\', '/']);
++    if bare.chars().count() == 2 {
++        return letter_of(bare);
++    }
++    let open = name.rfind('(')?;
++    let inside = name.get(open + 1..)?.strip_suffix(')')?;
++    (inside.chars().count() == 2).then(|| letter_of(inside)).flatten()
++}
++
++/// The names a row's accessible name may stand for: the name up to each `, ` in it, shortest first,
++/// because a row reads `name, type, size, date` and a file name may hold a comma itself.
++pub(super) fn candidate_names(row: &str) -> Vec<&str> {
++    let row = row.trim();
++    let mut names: Vec<&str> = row
++        .match_indices(", ")
++        .map(|(at, _)| row[..at].trim())
++        .filter(|name| !name.is_empty())
++        .collect();
++    names.push(row);
++    names
++}
++
++/// The file the hovered row of another manager stands for, or nothing where nothing vouches for it.
++pub(super) fn item_path(
++    resolver: &mut ItemResolver,
++    window: &ItemWindow,
++    item: &HoveredItem,
++) -> Option<PathBuf> {
++    if let Some(path) = resolve_media_path_from_text(&item.name) {
++        return Some(path);
++    }
++    let name = item.name.trim();
++    if name.is_empty() || is_container_name(name) {
++        return None;
++    }
++
++    let folder = other_manager_folder(resolver, window.frame)?;
++    let answer = candidate_names(name)
++        .into_iter()
++        .filter(|candidate| !folder.join(candidate).is_dir())
++        .find_map(|candidate| normalize_media_path(folder.join(candidate)));
++
++    note_pin_click!(
++        "other manager item  {}  in {}  -> {}",
++        name,
++        folder.display(),
++        answer
++            .as_deref()
++            .map_or_else(|| "-".to_string(), |path| path.display().to_string()),
++    );
++
++    answer
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn a_row_name_gives_its_candidates_shortest_first() {
++        assert_eq!(
++            candidate_names("a, b.txt, Text, 1 KB"),
++            vec!["a", "a, b.txt", "a, b.txt, Text", "a, b.txt, Text, 1 KB"]
++        );
++        assert_eq!(candidate_names("plain.png"), vec!["plain.png"]);
++    }
++
++    #[test]
++    fn a_drive_is_named_three_ways() {
++        assert_eq!(drive_of("C:").as_deref(), Some("C:"));
++        assert_eq!(drive_of("d:\\").as_deref(), Some("D:"));
++        assert_eq!(drive_of("Local Disk (E:)").as_deref(), Some("E:"));
++        assert_eq!(drive_of("Documents"), None);
++    }
++}
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explorer_hook/resolver.rs rhp-arke/src/shell/explorer_hook/resolver.rs
+--- rust-hover-preview/src/shell/explorer_hook/resolver.rs	2026-12-04 14:12:00.810062262 +0200
++++ rhp-arke/src/shell/explorer_hook/resolver.rs	2026-12-04 14:21:45.839713446 +0200
+@@ -26,6 +26,7 @@
+             probe: None,
+             dialog_folder: None,
+             pane_folder: None,
++            other_manager_folder: None,
+             list_view: None,
+         };
+         resolver.rebuild_automation_parts();
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explorer_hook/shell_views.rs rhp-arke/src/shell/explorer_hook/shell_views.rs
+--- rust-hover-preview/src/shell/explorer_hook/shell_views.rs	2026-12-04 14:12:00.810062262 +0200
++++ rhp-arke/src/shell/explorer_hook/shell_views.rs	2026-12-04 14:21:53.910864267 +0200
+@@ -287,6 +287,12 @@
+         return q_dir::item_path(resolver, window, item);
+     }
+ 
++    // **Another file manager answers from its row's name and the folder its window shows**, because no
++    // Shell view holds its items either (see `other_manager::item_path`).
++    if window.is(Listing::OtherManager) {
++        return other_manager::item_path(resolver, window, item);
++    }
++
+     // **An Everything row answers before the position is asked for too, because the position is not a
+     // view's.** The list belongs to Everything rather than to the Shell, so no Shell view holds the item
+     // at that index; what the row draws is the file's path, and that is what turns it into a file (see
+@@ -557,7 +563,9 @@
+     // box the same way.
+     if window
+         .as_ref()
+-        .is_some_and(|window| window.is(Listing::Everything) || window.is(Listing::QDir))
++        .is_some_and(|window| window.is(Listing::Everything)
++                || window.is(Listing::QDir)
++                || window.is(Listing::OtherManager))
+     {
+         let look = resolve_file_under_cursor(resolver, point, window.as_ref());
+         resolver.remember_probe(point, look.path.clone());
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explorer_hook/views.rs rhp-arke/src/shell/explorer_hook/views.rs
+--- rust-hover-preview/src/shell/explorer_hook/views.rs	2026-12-04 14:12:00.811860241 +0200
++++ rhp-arke/src/shell/explorer_hook/views.rs	2026-12-04 14:21:45.843089771 +0200
+@@ -101,6 +101,9 @@
+     /// The folder a Q-Dir pane was last read as showing, against **the list** it was read from — a frame
+     /// holds four panes — see `q_dir::pane_folder`.
+     pub(super) pane_folder: Option<DialogFolderMemo>,
++    /// The folder another file manager (Arke and the like) was last read as showing, against its frame
++    /// — see `other_manager::other_manager_folder`.
++    pub(super) other_manager_folder: Option<DialogFolderMemo>,
+     /// The scratch page in the listing's own process that its list view is read through, kept for as
+     /// long as it describes the list being read — see `list_view::ListViewReads`.
+     pub(super) list_view: Option<ListViewReads>,
+@@ -267,6 +270,8 @@
+     Everything,
+     /// A Q-Dir pane (see `q_dir`).
+     QDir,
++    /// Another file manager, read through UI Automation (see `other_manager`).
++    OtherManager,
+ }
+ 
+ impl Listing {
+@@ -284,6 +289,8 @@
+             Self::Everything
+         } else if crate::app::seam::a_q_dir_is_previewed(frame) {
+             Self::QDir
++        } else if crate::app::seam::an_other_manager_is_previewed(frame) {
++            Self::OtherManager
+         } else {
+             Self::Shell
+         }
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explorer_hook.rs rhp-arke/src/shell/explorer_hook.rs
+--- rust-hover-preview/src/shell/explorer_hook.rs	2026-12-04 14:12:00.809971431 +0200
++++ rhp-arke/src/shell/explorer_hook.rs	2026-12-04 14:21:45.838776594 +0200
+@@ -53,6 +53,7 @@
+ mod list_view;
+ mod locations;
+ mod main_loop;
++mod other_manager;
+ mod pin_front;
+ mod pin_watch;
+ mod probe_trace;
+@@ -173,6 +174,7 @@
+ use pin_watch::*;
+ pub(crate) use probe_trace::note_pin_click;
+ use probe_trace::*;
++use other_manager::*;
+ use q_dir::*;
+ use resolver::*;
+ use shell_views::*;
+diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/window_classes.rs rhp-arke/src/shell/window_classes.rs
+--- rust-hover-preview/src/shell/window_classes.rs	2026-12-04 14:12:00.813197591 +0200
++++ rhp-arke/src/shell/window_classes.rs	2026-12-04 14:21:45.864609047 +0200
+@@ -285,6 +285,40 @@
+     }
+ }
+ 
++/// Window classes of file managers other than Explorer that are read through UI Automation.
++/// Adding a manager is adding its top-level window class here.
++///
++/// - `ArkeWindow`: Arke (github.com/Koimsurai/Arke), a GPUI app that registers this class itself.
++/// - `Zed::Window`: the class GPUI registers by default, which a manager built on stock GPUI (rustyfiles
++///   is one) carries; a window of it that exposes no list rows is simply never answered.
++const OTHER_MANAGER_CLASSES: &[&[u8]] = &[b"arkewindow", b"zed::window"];
++
++/// Whether a window is the frame of a file manager in `OTHER_MANAGER_CLASSES`: one `GetClassNameW` on
++/// the frame, no lock and no allocation, so a low-level hook may ask it. The class is matched whole, so a
++/// popup class (`ArkeWindow.Popup`) is not the frame.
++pub(crate) fn other_manager_class_matches(hwnd: HWND) -> bool {
++    let frame = the_frame_of(hwnd);
++    if frame.is_invalid() {
++        return false;
++    }
++
++    unsafe {
++        let mut class_name = [0u16; 64];
++        let len = GetClassNameW(frame, &mut class_name);
++        if len <= 0 {
++            return false;
++        }
++        let class_name = &class_name[..len as usize];
++        OTHER_MANAGER_CLASSES.iter().any(|class| {
++            class_name.len() == class.len()
++                && class_name
++                    .iter()
++                    .zip(class.iter())
++                    .all(|(ch, b)| *ch < 0x80 && (*ch as u8).eq_ignore_ascii_case(b))
++        })
++    }
++}
++
+ /// The control id of the name field every Common Item Dialog carries — `File name:` on an Open or
+ /// a Save As, `Folder:` on a folder pick. It is what tells a file dialog from the other windows drawn
+ /// in the same class: a message box has a `Static` and buttons and no name field at all, and a

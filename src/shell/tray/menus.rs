@@ -31,25 +31,27 @@ use super::ids::{
     ID_TRAY_PIN, ID_TRAY_PIN_ALWAYS_ON_TOP, ID_TRAY_PIN_MINIMIZE_BUBBLE,
     ID_TRAY_PIN_MINIMIZE_TASKBAR, ID_TRAY_PIN_MODE_AUDIO_CAMERA_FOLLOWS,
     ID_TRAY_PIN_MODE_AUDIO_END_OF_FILE_BASE, ID_TRAY_PIN_MODE_AUDIO_PLAYLIST_ALWAYS_OPEN,
-    ID_TRAY_PIN_MODE_VIDEO_END_OF_FILE_BASE, ID_TRAY_PIN_PAUSE_AUDIO, ID_TRAY_PIN_PAUSE_VIDEO,
-    ID_TRAY_PIN_RESTORE, ID_TRAY_PIN_SCALING_UNTIL_RESIZED, ID_TRAY_PIN_SCALING_USE_SETTINGS,
-    ID_TRAY_PIN_START_TALL, ID_TRAY_PIN_UPDATE, ID_TRAY_PIN_UPDATE_HOVER, ID_TRAY_PIN_UPDATE_TOP,
-    ID_TRAY_POSITION_BEST, ID_TRAY_POSITION_FOLLOW, ID_TRAY_PRIORITIZE_KEYBOARD,
-    ID_TRAY_Q_DIR_PREVIEWS, ID_TRAY_REHOVER_DELAY_BASE, ID_TRAY_REMEMBER_VIDEO_VOLUME,
-    ID_TRAY_REMEMBER_VOLUME, ID_TRAY_RENDER_HTML, ID_TRAY_RESET_LISTS, ID_TRAY_RESET_SETTINGS,
-    ID_TRAY_RESPECT_AWAY_TIMER, ID_TRAY_RUN_AS_ADMINISTRATOR, ID_TRAY_SCALE_BASE,
-    ID_TRAY_SETTLING_DELAY_BASE, ID_TRAY_SILENT_AUTO_UPDATE, ID_TRAY_STARTUP,
-    ID_TRAY_TEXT_DONT_PREVIEW_SECRETS, ID_TRAY_TEXT_SCALE_BASE, ID_TRAY_TEXT_SHOW_EXTENSIONLESS,
-    ID_TRAY_THEME_CUSTOM_BASE, ID_TRAY_THEME_DARK, ID_TRAY_THEME_LIGHT, ID_TRAY_TICK_BASE,
-    ID_TRAY_TRIGGER_AFFECT_PIN, ID_TRAY_TRIGGER_DISABLE, ID_TRAY_TRIGGER_ENABLE,
-    ID_TRAY_TRIGGER_ENABLED, ID_TRAY_TYPE_ARCHIVES, ID_TRAY_TYPE_AUDIO, ID_TRAY_TYPE_DESIGN,
-    ID_TRAY_TYPE_DOCUMENT, ID_TRAY_TYPE_EBOOK, ID_TRAY_TYPE_FONTS, ID_TRAY_TYPE_IMAGES,
-    ID_TRAY_TYPE_MODELS, ID_TRAY_TYPE_TEXT, ID_TRAY_TYPE_VECTOR, ID_TRAY_TYPE_VIDEOS,
-    ID_TRAY_UPDATE, ID_TRAY_VECTOR_BACKGROUND_BASE, ID_TRAY_VECTOR_SCALE_BASE,
-    ID_TRAY_VIDEO_HW_ACCEL, ID_TRAY_VIDEO_LOOP, ID_TRAY_VIDEO_SCALE_BASE, ID_TRAY_VIDEO_SHUFFLE,
-    ID_TRAY_VIDEO_SUBTITLES, ID_TRAY_VIDEO_VOLUME_BASE, ID_TRAY_WEBVIEW_IDLE_BASE,
-    ID_TRAY_ZOOM_BACKGROUND_BASE, IMAGE_CACHE_SIZE_CHOICES_MB, MAX_TRAY_CUSTOM_THEMES,
-    OTHERS_CACHE_SIZE_CHOICES_MB, TRAY_CUSTOM_THEMES, ZOOM_BACKGROUND_CHOICES,
+    ID_TRAY_PIN_MODE_VIDEO_END_OF_FILE_BASE, ID_TRAY_PIN_PAGE_ORDER_AUTO,
+    ID_TRAY_PIN_PAGE_ORDER_LTR, ID_TRAY_PIN_PAGE_ORDER_RTL, ID_TRAY_PIN_PAUSE_AUDIO,
+    ID_TRAY_PIN_PAUSE_VIDEO, ID_TRAY_PIN_RESTORE, ID_TRAY_PIN_SCALING_UNTIL_RESIZED,
+    ID_TRAY_PIN_SCALING_USE_SETTINGS, ID_TRAY_PIN_START_TALL, ID_TRAY_PIN_TWO_PAGE_SPREAD,
+    ID_TRAY_PIN_UPDATE, ID_TRAY_PIN_UPDATE_HOVER, ID_TRAY_PIN_UPDATE_TOP, ID_TRAY_POSITION_BEST,
+    ID_TRAY_POSITION_FOLLOW, ID_TRAY_PRIORITIZE_KEYBOARD, ID_TRAY_Q_DIR_PREVIEWS,
+    ID_TRAY_REHOVER_DELAY_BASE, ID_TRAY_REMEMBER_VIDEO_VOLUME, ID_TRAY_REMEMBER_VOLUME,
+    ID_TRAY_RENDER_HTML, ID_TRAY_RESET_LISTS, ID_TRAY_RESET_SETTINGS, ID_TRAY_RESPECT_AWAY_TIMER,
+    ID_TRAY_RUN_AS_ADMINISTRATOR, ID_TRAY_SCALE_BASE, ID_TRAY_SETTLING_DELAY_BASE,
+    ID_TRAY_SILENT_AUTO_UPDATE, ID_TRAY_STARTUP, ID_TRAY_TEXT_DONT_PREVIEW_SECRETS,
+    ID_TRAY_TEXT_SCALE_BASE, ID_TRAY_TEXT_SHOW_EXTENSIONLESS, ID_TRAY_THEME_CUSTOM_BASE,
+    ID_TRAY_THEME_DARK, ID_TRAY_THEME_LIGHT, ID_TRAY_TICK_BASE, ID_TRAY_TRIGGER_AFFECT_PIN,
+    ID_TRAY_TRIGGER_DISABLE, ID_TRAY_TRIGGER_ENABLE, ID_TRAY_TRIGGER_ENABLED,
+    ID_TRAY_TYPE_ARCHIVES, ID_TRAY_TYPE_AUDIO, ID_TRAY_TYPE_DESIGN, ID_TRAY_TYPE_DOCUMENT,
+    ID_TRAY_TYPE_EBOOK, ID_TRAY_TYPE_FONTS, ID_TRAY_TYPE_IMAGES, ID_TRAY_TYPE_MODELS,
+    ID_TRAY_TYPE_TEXT, ID_TRAY_TYPE_VECTOR, ID_TRAY_TYPE_VIDEOS, ID_TRAY_UPDATE,
+    ID_TRAY_VECTOR_BACKGROUND_BASE, ID_TRAY_VECTOR_SCALE_BASE, ID_TRAY_VIDEO_HW_ACCEL,
+    ID_TRAY_VIDEO_LOOP, ID_TRAY_VIDEO_SCALE_BASE, ID_TRAY_VIDEO_SHUFFLE, ID_TRAY_VIDEO_SUBTITLES,
+    ID_TRAY_VIDEO_VOLUME_BASE, ID_TRAY_WEBVIEW_IDLE_BASE, ID_TRAY_ZOOM_BACKGROUND_BASE,
+    IMAGE_CACHE_SIZE_CHOICES_MB, MAX_TRAY_CUSTOM_THEMES, OTHERS_CACHE_SIZE_CHOICES_MB,
+    TRAY_CUSTOM_THEMES, ZOOM_BACKGROUND_CHOICES,
 };
 use super::submenus::{
     animated_webp_budget_label, append_afk_timer_menu, append_audio_scale_menu, append_avoid_menu,
@@ -218,6 +220,8 @@ pub(super) unsafe fn populate_context_menu(
     let pin_enabled = snap.pin_enabled;
     let pin_always_on_top = snap.pin_always_on_top;
     let pin_start_tall = snap.pin_start_tall;
+    let pin_two_page_spread = snap.pin_two_page_spread;
+    let pin_page_order = snap.pin_page_order.as_str();
     let pin_key = snap.pin_key.as_str();
     let pin_minimize_to = snap.pin_minimize_to;
     let pin_scaling_mode = snap.pin_scaling_mode;
@@ -269,6 +273,54 @@ pub(super) unsafe fn populate_context_menu(
             },
         ID_TRAY_PIN_START_TALL as usize,
         w!("Start Tall"),
+    );
+
+    // And whether a book is shown as two pages lying open rather than one page at a time, and which
+    // way round that spread is read (see `pin_two_page_spread` and `pin_page_order`). The order is
+    // three rows rather than a cycle, so the one in force is the one with the tick beside it.
+    let _ = AppendMenuW(
+        pin_menu,
+        MF_STRING
+            | if pin_two_page_spread {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PIN_TWO_PAGE_SPREAD as usize,
+        w!("Two-Page Spread"),
+    );
+    let _ = AppendMenuW(
+        pin_menu,
+        MF_STRING
+            | if pin_page_order == "auto" {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PIN_PAGE_ORDER_AUTO as usize,
+        w!("Spread Order: Follow Windows"),
+    );
+    let _ = AppendMenuW(
+        pin_menu,
+        MF_STRING
+            | if pin_page_order == "ltr" {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PIN_PAGE_ORDER_LTR as usize,
+        w!("Spread Order: Left to Right"),
+    );
+    let _ = AppendMenuW(
+        pin_menu,
+        MF_STRING
+            | if pin_page_order == "rtl" {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PIN_PAGE_ORDER_RTL as usize,
+        w!("Spread Order: Right to Left"),
     );
 
     // The `Update Preview` submenu: whether a pin that is up is shown the file the user picks

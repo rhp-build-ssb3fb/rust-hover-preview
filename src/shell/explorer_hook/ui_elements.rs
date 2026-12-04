@@ -125,6 +125,12 @@ pub(super) fn uia_item_from_point(
             Some(item) => format!("UI Automation row under the pointer: {:?}", item.name),
             None => "UI Automation found no list row under the pointer".to_string(),
         });
+
+        // **A row of a manager this app does not draw is placed from the pointer rather than from the
+        // row.** Such a row's text runs to the edge of its list, so a preview kept off it has no room
+        // beside it and is squeezed into the strip above or below the row; the row's height at the
+        // pointer is the box it is placed from instead (see `HoveredItem::anchored_at_the_pointer`).
+        return found.map(|item| item.anchored_at_the_pointer(point));
     }
 
     found

@@ -474,6 +474,43 @@ impl HoveredItem {
         self.index == other.index && self.name == other.name
     }
 
+    /// The same item, its box and its text narrowed to the row's own height at `point`.
+    ///
+    /// **A row read through UI Automation is anchored at the pointer rather than at the row**, and this
+    /// is where that is written. A manager that draws its own list writes a row's text across the whole
+    /// width of it — Arke reports `name, type, size, date` as one run that reaches the list's right edge
+    /// — so a preview kept off that text has no room beside it at all: the placement finds the only room
+    /// left, the strip above or below the row, and fits the file into it. A 16:9 film comes out small and
+    /// narrow that way, which is the fault this answers.
+    ///
+    /// The box a preview is placed from is the row's height at the pointer instead, and so is the text it
+    /// is kept off: the room beside it is the room beside the pointer, and a preview that stands over the
+    /// row's columns is what a listing whose rows run to the edge asks for. Nothing is invented — the
+    /// height and the row are the view's own, and the box stays inside the row it was measured from, so a
+    /// pointer at the very start or end of a row still names a box inside it.
+    pub(super) fn anchored_at_the_pointer(mut self, point: POINT) -> Self {
+        let height = (self.bounds.bottom - self.bounds.top).max(1);
+        let narrow = |rect: RECT| {
+            // A box the view reported the wrong way round is no box at all, and a clamp whose floor is
+            // above its ceiling panics: the row's own edges are put in order first.
+            let (left, right) = (rect.left.min(rect.right), rect.left.max(rect.right));
+            RECT {
+                left: (point.x - height / 2).clamp(left, right),
+                top: rect.top,
+                right: (point.x + height / 2).clamp(left, right),
+                bottom: rect.bottom,
+            }
+        };
+
+        self.bounds = narrow(self.bounds);
+        self.text = self.text.map(|text| ItemText {
+            all: narrow(text.all),
+            name: narrow(text.name),
+            columns: text.columns,
+        });
+        self
+    }
+
     /// The region a preview of this item is kept off, as the `Avoid` setting has it:
     /// the name where it is drawn at `Filename`, the box the view gives the name at
     /// `FilenameColumn`, that box with the columns a row writes beside it at `Details`,

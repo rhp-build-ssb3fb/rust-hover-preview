@@ -558,6 +558,30 @@ pub(super) fn pin_menu_dismiss_ask(clicked: bool, tick_pointer: Option<&PointerT
     press_is_outside_the_pin_window(clicked, on_the_pins_own_window)
 }
 
+/// Whether the press this tick read is one that lands outside every window of ours, and so closes the
+/// pin where the user has asked for that (see `config::pin_click_outside_dismiss`).
+///
+/// **A press in a listing the pin follows is not one of them.** That press is a pick: the hook reads
+/// the file under it and shows it in the pin, which is the whole of `Update Preview`, and a pin that
+/// closed on the press that feeds it would make the two settings answer each other. Everything else
+/// outside our windows — another program, the desktop, the taskbar, Explorer's own toolbar and tree —
+/// is the press that says the user has moved on to something that is not this file.
+///
+/// A tick that read no pointer at all answers no: a press whose window is unknown is a press this
+/// rule cannot place, and a pin closed on a guess is a preview the user lost without touching it.
+pub(super) fn a_press_lands_outside_the_pin(
+    clicked: bool,
+    tick_pointer: Option<&PointerTick>,
+) -> bool {
+    let Some(pointer) = tick_pointer else {
+        return false;
+    };
+
+    clicked
+        && !press_is_inside_ours(pointer.window, pointer.point)
+        && !the_pick_road_answers(pointer.window)
+}
+
 /// Whether a press read on this tick is one a listing can answer for: the window it landed
 /// on is Explorer's or this app's own, it is still there, and it is not a popup covering the
 /// listing.

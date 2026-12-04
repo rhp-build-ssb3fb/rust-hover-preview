@@ -49,6 +49,7 @@ pub(super) struct HookConfigSnapshot {
     pub(super) pin_enabled: bool,
     pub(super) pin_update_enabled: bool,
     pub(super) pin_update_on_hover: bool,
+    pub(super) pin_click_outside_dismiss: bool,
 }
 
 impl HookConfigSnapshot {
@@ -66,6 +67,7 @@ impl HookConfigSnapshot {
             pin_enabled: c.pin_enabled,
             pin_update_enabled: c.pin_update_enabled,
             pin_update_on_hover: c.pin_update_on_hover,
+            pin_click_outside_dismiss: c.pin_click_outside_dismiss,
         }
     }
 }

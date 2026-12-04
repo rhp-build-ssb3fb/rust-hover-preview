@@ -400,6 +400,17 @@ pub fn run_explorer_hook() {
                 request_pin_menu_dismiss();
             }
 
+            // **The press that lands outside the pin is the pin's end**, where the user has asked for
+            // that (see `pin_click_outside_dismiss`). It is the same press this tick has already read
+            // and the same one-reading window, so nothing here asks the buttons a second time: what
+            // the tick is handed is what the answer is made of, and a pin that follows its listing
+            // keeps the press that is a pick.
+            if config.pin_click_outside_dismiss
+                && a_press_lands_outside_the_pin(focus_move.clicked, pointer.as_ref())
+            {
+                request_pin_end();
+            }
+
             // The publication as the press that was read says it: the press,
             // the window the tick's one reading named, and the verdict that
             // reading produced. A press that was read but not published is
@@ -1850,6 +1861,9 @@ pub(crate) fn answer_what_the_preview_side_asked() {
         match message {
             crate::app::seam::TrayMessage::TogglePinAlwaysOnTop => {
                 crate::shell::tray::toggle_pin_always_on_top()
+            }
+            crate::app::seam::TrayMessage::TogglePinClickOutsideDismiss => {
+                crate::shell::tray::toggle_pin_click_outside_dismiss()
             }
             crate::app::seam::TrayMessage::TogglePreviewEnabled => {
                 crate::shell::tray::toggle_preview_enabled()

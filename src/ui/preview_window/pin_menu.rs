@@ -1434,6 +1434,40 @@ pub(super) unsafe fn open_pin_menu(hwnd: HWND, x: i32, y: i32, page: PinMenuPage
     render_pin_menu();
 }
 
+/// The pin's own menu put up from the bar's menu button, or put away where it is already up: the
+/// button is a door to the panel rather than a page of its own, so a second press on a door that is
+/// already open closes it (see `open_pin_menu`).
+///
+/// `x` and `y` are the press in the pin's own coordinates — the panel is hung from the button the
+/// hand has just let go of rather than from wherever the pointer happened to be, so a bar at the
+/// bottom of a tall window puts the panel above the control instead of off the window.
+///
+/// The page it asks for is the chrome's own: a hand that comes to a bar's `...` is asking for the
+/// window's settings as much as for the ways out of the file, which is the difference between this
+/// door and the right-click on the media that asks for the same rows without them (see
+/// `PinMenuPage`).
+pub(super) unsafe fn toggle_pin_menu_from_the_bar(hwnd: HWND, x: i32, y: i32) {
+    if pin_menu_open() {
+        put_the_pin_menu_away(hwnd);
+        return;
+    }
+
+    let mut point = windows::Win32::Foundation::POINT { x, y };
+    let _ = unsafe { windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut point) };
+    unsafe { open_pin_menu(hwnd, point.x, point.y, PinMenuPage::Chrome) };
+}
+
+/// The pin's menu put away, and the pointer it held given back with it: the road out the bar's menu
+/// button takes when the panel is already up, which is the put-away a press anywhere outside the
+/// panel makes (see `pinned_menu_press`).
+unsafe fn put_the_pin_menu_away(hwnd: HWND) {
+    with_pin(|pin| pin.menu.open = false);
+    pin_playlist::forget_the_row_a_menu_named();
+    unsafe { release_pin_capture(hwnd) };
+    unsafe { render_layered_preview(hwnd) };
+    render_pin_menu();
+}
+
 /// Which page of the window's own menu, if any, a right-click in row `y` of a pinned window asks
 /// for, in the window's own coordinates.
 ///

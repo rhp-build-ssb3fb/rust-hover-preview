@@ -457,6 +457,12 @@ pub(super) unsafe fn pinned_transport_press(hwnd: HWND, x: i32, y: i32) -> bool 
         pin_chrome::TransportPart::Fps => {
             update_pin_transport(|transport| transport.pressed = Some(part));
         }
+        // The menu's button is held the same way and acts on its release: what it opens is a panel
+        // rather than a step of the file, and a panel put up under a button still down is a panel
+        // the release lands on instead of the control it came from (see `pinned_transport_release`).
+        pin_chrome::TransportPart::More => {
+            update_pin_transport(|transport| transport.pressed = Some(part));
+        }
     }
 
     let _ = SetCapture(hwnd);
@@ -594,6 +600,9 @@ pub(super) unsafe fn pinned_transport_release(
                 }
                 pin_chrome::TransportPart::Volume => toggle_pin_volume(hwnd),
                 pin_chrome::TransportPart::Fps => toggle_pin_fps(hwnd),
+                pin_chrome::TransportPart::More => unsafe {
+                    pin_menu::toggle_pin_menu_from_the_bar(hwnd, x, y)
+                },
                 pin_chrome::TransportPart::Seek => {}
             }
         }

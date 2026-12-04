@@ -719,6 +719,7 @@ pub(super) unsafe fn render_pinned_preview_at(hwnd: HWND, x: i32, y: i32) -> boo
                 // playhead is the share of the run the hand let go on while it is being dragged,
                 // and the frame the picture is on otherwise.
                 fps_open: paint.fps.open,
+                menu_open: paint.menu_open,
                 // The frame under the hand of a drag, and the file's own count of them: the two are
                 // written beside the clock so that a track of a few hundred columns over a file of a
                 // few thousand frames says which frame it is on (see `paint_frame_count`).
@@ -1114,6 +1115,10 @@ pub(super) struct PinnedPaint {
     pub(super) transport_controllable: bool,
     /// The pace a picture that plays is held at, and whether its slider is up (see `PinFps`).
     pub(super) fps: PinFps,
+    /// Whether the pin's own menu is up, which is the bar's menu button lit: the panel came out of
+    /// that button, and what it came out of should still say where it belongs (see
+    /// `paint_more_button`).
+    pub(super) menu_open: bool,
     /// The frame a hand on a picture's track is standing at, and how many frames the file plays:
     /// nothing while no hand is on the track, which is the state the count is not written in.
     pub(super) frames: Option<(usize, usize)>,
@@ -1225,6 +1230,7 @@ pub(super) fn pinned_paint() -> Option<PinnedPaint> {
             transport_animated: pin.transport_animated,
             transport_controllable: pin.transport_controllable,
             fps: pin.fps,
+            menu_open: pin.menu.open,
             frames: None,
             fps_popup: None,
             volume_popup: None,

@@ -4406,10 +4406,6 @@ pub fn run_preview_window() {
                                 // The display the hover is on, which is what a card of a sound
                                 // is painted at and what its clock repaints it at.
                                 audio_card_dpi = dpi;
-                                show_layout = Some(layout);
-                                show_placement = Some(placement);
-                                show_bypass_placement =
-                                    bypass_placement && !placement.at_the_pointer_corner;
                                 note_preview_box(
                                     &path
                                         .file_name()
@@ -4424,6 +4420,10 @@ pub fn run_preview_window() {
                                         layout.pos_y,
                                     ),
                                 );
+                                show_layout = Some(layout);
+                                show_placement = Some(placement);
+                                show_bypass_placement =
+                                    bypass_placement && !placement.at_the_pointer_corner;
                                 // The wait for this hover is the spinner's own box at
                                 // the pointer, whatever the preview's own place came
                                 // out at (see `waiting_placement`).

@@ -1,0 +1,34 @@
+name: Player controls
+on:
+  push:
+    branches:
+      - player-controls
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test-then-build:
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        shell: pwsh
+        run: cargo test 2>&1 | Tee-Object -FilePath test.log
+      - name: Build release
+        shell: pwsh
+        run: cargo build --release 2>&1 | Tee-Object -FilePath build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: player-controls-exe
+          path: |
+            target/release/*.exe
+            test.log
+            build.log
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "pc-$env:GITHUB_RUN_NUMBER" (Get-ChildItem target/release/*.exe | ForEach-Object { $_.FullName }) --title "player controls $env:GITHUB_RUN_NUMBER" --notes "branch player-controls: tests passed before this build"

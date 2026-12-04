@@ -1,0 +1,94 @@
+name: Track upstream and release
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Rebuild and re-publish the current upstream version even if the fork already has it"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  issues: write
+concurrency: track-upstream
+env:
+  UPSTREAM: cosmokud/rust-hover-preview
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Newest upstream release
+        id: up
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          VER="${TAG#v}"
+          [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::upstream tag '$TAG' is not x.y.z"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && [[ "${{ inputs.force }}" != "true" ]]; then
+            echo "The fork already has $TAG: nothing to do"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Checkout the fork (patch files)
+        if: steps.up.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          path: fork
+      - name: Checkout upstream at its newest release
+        if: steps.up.outputs.skip != 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: cosmokud/rust-hover-preview
+          ref: ${{ steps.up.outputs.tag }}
+          path: build
+      - name: Apply our changes (stops here, without a release, if they no longer fit)
+        if: steps.up.outputs.skip != 'true'
+        shell: bash
+        working-directory: build
+        run: |
+          set -euo pipefail
+          patch -p1 --dry-run < ../fork/other-file-managers.patch
+          patch -p1 < ../fork/other-file-managers.patch
+          sed -i 's#/cosmokud/rust-hover-preview#/rhp-build-ssb3fb/rust-hover-preview#g' src/app/updates.rs
+          grep -c 'rhp-build-ssb3fb/rust-hover-preview' src/app/updates.rs
+      - name: Install Rust
+        if: steps.up.outputs.skip != 'true'
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable-x86_64-pc-windows-msvc
+      - name: Install cargo-packager
+        if: steps.up.outputs.skip != 'true'
+        shell: pwsh
+        run: cargo install cargo-packager --locked --version 0.11.8
+      - name: Build installers
+        if: steps.up.outputs.skip != 'true'
+        shell: pwsh
+        working-directory: build
+        run: .\build-installers.ps1
+      - name: Publish the release the app reads
+        if: steps.up.outputs.skip != 'true'
+        shell: pwsh
+        working-directory: build
+        env:
+          VERSION: ${{ steps.up.outputs.version }}
+          TAG: ${{ steps.up.outputs.tag }}
+        run: |
+          Set-Content -Path target/packager/version.txt -NoNewline -Value $env:VERSION
+          $installer = "target/packager/rust-hover-preview_${env:VERSION}_x64-setup.exe"
+          if (-not (Test-Path $installer)) { throw "no installer named $installer was built" }
+          $portable = "target/packager/rust-hover-preview_${env:VERSION}_x64-portable.zip"
+          $assets = @($installer, "target/packager/version.txt")
+          if (Test-Path $portable) { $assets += $portable }
+          gh release delete $env:TAG --repo $env:GITHUB_REPOSITORY --yes --cleanup-tag 2>$null
+          gh release create $env:TAG @assets --repo $env:GITHUB_REPOSITORY --target main --title "rust-hover-preview $env:VERSION (other file managers)" --notes "Upstream $env:VERSION with the other-file-managers patch. Untested build."
+      - name: Open an issue when this failed
+        if: failure()
+        shell: bash
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Upstream sync failed for ${{ steps.up.outputs.tag }}" --body "The scheduled build did not publish. Most likely the patch no longer applies to upstream ${{ steps.up.outputs.tag }}, or the build failed. No release was changed. Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

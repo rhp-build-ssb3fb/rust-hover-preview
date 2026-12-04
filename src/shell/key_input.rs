@@ -862,8 +862,10 @@ pub(crate) unsafe extern "system" fn key_hook_proc(
             // front.** A manager read through UI Automation is hovered without being activated, so a
             // key pressed over one is read off the pointer as well. Only such a manager is added: an
             // Explorer window keeps the foreground's own answer, and nothing about it changes.
-            || crate::shell::window_classes::the_foreground_is_explorer()
-                || crate::shell::window_classes::an_other_manager_is_under_the_pointer(),
+            || {
+                crate::shell::window_classes::the_foreground_is_explorer()
+                    || crate::shell::window_classes::an_other_manager_is_under_the_pointer()
+            },
         ) {
             crate::app::seam::wake_preview_loop();
         }

@@ -1,0 +1,248 @@
+//! File managers that are not Explorer, Everything or Q-Dir: the hovered row is read through UI
+//! Automation, and the folder it sits in is read from the window.
+//!
+//! **No manager is assumed to give a path.** A row of such a program reports a display name (Arke
+//! reports `name, type, size, date` as the one name), and the folder is the window's own: an address
+//! field's text, a breadcrumb of links, or a title that is a folder. The answer is a file only where
+//! the file is there to vouch for it (`normalize_media_path` reads its own entry), so a manager that
+//! tells this reader nothing leaves the hover unanswered and Explorer's road is never touched.
+//!
+//! The managers it is tried on are the classes in `window_classes::other_manager_class_matches`;
+//! adding one is adding its window class there.
+
+use windows::Win32::UI::Accessibility::UIA_HyperlinkControlTypeId;
+use windows::Win32::UI::WindowsAndMessaging::GetWindowTextW;
+
+use super::*;
+
+/// How many link or edit elements of a window are read before the walk is given up on.
+const THE_MOST_ELEMENTS_READ: i32 = 64;
+
+/// The folder a window is showing, memoized per frame for `FOLDER_PROBE_MS` (see `dialog_folder`).
+pub(super) fn other_manager_folder(resolver: &mut ItemResolver, frame: isize) -> Option<PathBuf> {
+    let frame_window = HWND(frame as *mut core::ffi::c_void);
+    if frame_window.is_invalid() {
+        return None;
+    }
+
+    let kept = resolver
+        .other_manager_folder
+        .as_ref()
+        .filter(|memo| {
+            memo.frame == frame && memo.read_at.elapsed() < Duration::from_millis(FOLDER_PROBE_MS)
+        })
+        .map(|memo| memo.answer.clone());
+    if let Some(answer) = kept {
+        return answer;
+    }
+
+    let answer = read_folder(resolver, frame_window);
+    resolver.other_manager_folder = Some(DialogFolderMemo {
+        frame,
+        answer: answer.clone(),
+        read_at: Instant::now(),
+    });
+
+    answer
+}
+
+fn read_folder(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
+    folder_from_the_title(frame)
+        .or_else(|| folder_from_fields(resolver, frame))
+        .or_else(|| folder_from_crumbs(resolver, frame))
+}
+
+/// A folder out of the window's title: the whole title, or any ` - ` separated piece of it, that
+/// names a folder that is there.
+fn folder_from_the_title(frame: HWND) -> Option<PathBuf> {
+    let mut text = [0u16; 1024];
+    let len = unsafe { GetWindowTextW(frame, &mut text) }.max(0) as usize;
+    let title = String::from_utf16_lossy(&text[..len.min(text.len())]);
+    folder_in_text(&title)
+}
+
+/// The folder a piece of text names, whole or as one of its ` - ` / ` | ` parts.
+pub(super) fn folder_in_text(text: &str) -> Option<PathBuf> {
+    let text = text.trim();
+    let whole = std::iter::once(text);
+    let parts = text.split(" - ").chain(text.split(" | "));
+    whole
+        .chain(parts)
+        .map(|piece| {
+            let piece = piece.trim();
+            piece.strip_prefix("Address: ").unwrap_or(piece).trim()
+        })
+        .filter(|piece| is_valid_file_path(piece))
+        .map(PathBuf::from)
+        .find(|path| path.is_absolute() && path.is_dir())
+}
+
+/// A folder out of an address field: an edit element, or a link or text, whose value or name is a
+/// folder that is there.
+fn folder_from_fields(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
+    let automation = resolver.automation.as_ref()?;
+    let cache = resolver.cache.as_ref()?;
+    unsafe {
+        let root = automation.ElementFromHandle(frame).ok()?;
+        let condition = automation
+            .CreatePropertyCondition(
+                UIA_ControlTypePropertyId,
+                &VARIANT::from(UIA_EditControlTypeId.0),
+            )
+            .ok()?;
+        let found = root
+            .FindAllBuildCache(TreeScope_Subtree, &condition, cache)
+            .ok()?;
+        for index in 0..found.Length().unwrap_or(0).min(THE_MOST_ELEMENTS_READ) {
+            let Ok(element) = found.GetElement(index) else {
+                continue;
+            };
+            let texts = [element_value(&element), element_name(&element)];
+            if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// A folder out of a breadcrumb: the link elements in the top part of the window, left to right,
+/// joined onto the drive the first of them names. Anything that does not join into a folder that is
+/// there (a hidden crumb, a localized name) answers nothing.
+fn folder_from_crumbs(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
+    let automation = resolver.automation.as_ref()?;
+    let cache = resolver.cache.as_ref()?;
+    let mut crumbs: Vec<(i32, i32, String)> = Vec::new();
+    unsafe {
+        let root = automation.ElementFromHandle(frame).ok()?;
+        let condition = automation
+            .CreatePropertyCondition(
+                UIA_ControlTypePropertyId,
+                &VARIANT::from(UIA_HyperlinkControlTypeId.0),
+            )
+            .ok()?;
+        let found = root
+            .FindAllBuildCache(TreeScope_Subtree, &condition, cache)
+            .ok()?;
+        for index in 0..found.Length().unwrap_or(0).min(THE_MOST_ELEMENTS_READ) {
+            let Ok(element) = found.GetElement(index) else {
+                continue;
+            };
+            let (Some(bounds), Some(name)) = (element_bounds(&element), element_name(&element))
+            else {
+                continue;
+            };
+            if bounds.right > bounds.left && !name.trim().is_empty() {
+                crumbs.push((bounds.top, bounds.left, name.trim().to_string()));
+            }
+        }
+    }
+
+    // The crumbs are one row: those on the row of the first one the window reports, left to right.
+    crumbs.sort();
+    let row_top = crumbs.first()?.0;
+    let names: Vec<&str> = crumbs
+        .iter()
+        .filter(|(top, _, _)| (*top - row_top).abs() <= 8)
+        .map(|(_, _, name)| name.as_str())
+        .collect();
+    folder_from_crumb_names(&names)
+}
+
+/// The folder a row of crumb names stands for, where one of the leading names is a drive.
+///
+/// A crumb row may start with places that are not on the path (`This PC`, `Home`), so the path is
+/// started at the first name that reads as a drive — `C:`, `C:\` or `Local Disk (C:)` — and every
+/// name after it is a folder. The result is only an answer where it is a folder that is there.
+pub(super) fn folder_from_crumb_names(names: &[&str]) -> Option<PathBuf> {
+    let start = names.iter().position(|name| drive_of(name).is_some())?;
+    let mut path = PathBuf::from(format!("{}\\", drive_of(names[start])?));
+    for name in &names[start + 1..] {
+        path.push(name.trim_matches(['\\', '/']));
+    }
+    path.is_dir().then_some(path)
+}
+
+/// The drive a crumb names: `C:` out of `C:`, `C:\` or a label that ends in `(C:)`.
+fn drive_of(name: &str) -> Option<String> {
+    let name = name.trim();
+    let letter_of = |text: &str| {
+        let mut chars = text.chars();
+        let letter = chars.next().filter(char::is_ascii_alphabetic)?;
+        (chars.next() == Some(':')).then(|| format!("{}:", letter.to_ascii_uppercase()))
+    };
+    let bare = name.trim_end_matches(['\\', '/']);
+    if bare.chars().count() == 2 {
+        return letter_of(bare);
+    }
+    let open = name.rfind('(')?;
+    let inside = name.get(open + 1..)?.strip_suffix(')')?;
+    (inside.chars().count() == 2).then(|| letter_of(inside)).flatten()
+}
+
+/// The names a row's accessible name may stand for: the name up to each `, ` in it, shortest first,
+/// because a row reads `name, type, size, date` and a file name may hold a comma itself.
+pub(super) fn candidate_names(row: &str) -> Vec<&str> {
+    let row = row.trim();
+    let mut names: Vec<&str> = row
+        .match_indices(", ")
+        .map(|(at, _)| row[..at].trim())
+        .filter(|name| !name.is_empty())
+        .collect();
+    names.push(row);
+    names
+}
+
+/// The file the hovered row of another manager stands for, or nothing where nothing vouches for it.
+pub(super) fn item_path(
+    resolver: &mut ItemResolver,
+    window: &ItemWindow,
+    item: &HoveredItem,
+) -> Option<PathBuf> {
+    if let Some(path) = resolve_media_path_from_text(&item.name) {
+        return Some(path);
+    }
+    let name = item.name.trim();
+    if name.is_empty() || is_container_name(name) {
+        return None;
+    }
+
+    let folder = other_manager_folder(resolver, window.frame)?;
+    let answer = candidate_names(name)
+        .into_iter()
+        .filter(|candidate| !folder.join(candidate).is_dir())
+        .find_map(|candidate| normalize_media_path(folder.join(candidate)));
+
+    note_pin_click!(
+        "other manager item  {}  in {}  -> {}",
+        name,
+        folder.display(),
+        answer
+            .as_deref()
+            .map_or_else(|| "-".to_string(), |path| path.display().to_string()),
+    );
+
+    answer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_name_gives_its_candidates_shortest_first() {
+        assert_eq!(
+            candidate_names("a, b.txt, Text, 1 KB"),
+            vec!["a", "a, b.txt", "a, b.txt, Text", "a, b.txt, Text, 1 KB"]
+        );
+        assert_eq!(candidate_names("plain.png"), vec!["plain.png"]);
+    }
+
+    #[test]
+    fn a_drive_is_named_three_ways() {
+        assert_eq!(drive_of("C:").as_deref(), Some("C:"));
+        assert_eq!(drive_of("d:\\").as_deref(), Some("D:"));
+        assert_eq!(drive_of("Local Disk (E:)").as_deref(), Some("E:"));
+        assert_eq!(drive_of("Documents"), None);
+    }
+}

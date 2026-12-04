@@ -175,6 +175,12 @@ use pin_watch::*;
 pub(crate) use probe_trace::note_pin_click;
 use probe_trace::*;
 use other_manager::*;
+
+/// A line in `%TEMP%\rhp-other-manager.log`, for the roads outside this module that answer a hover —
+/// the preview shortcut's own flip, which says whether the key was answered at all.
+pub(crate) fn note_other_log(line: &str) {
+    other_manager::other_log(line);
+}
 use q_dir::*;
 use resolver::*;
 use shell_views::*;

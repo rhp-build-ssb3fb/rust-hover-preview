@@ -211,6 +211,17 @@ fn full_kind_count(maximizable: bool) -> usize {
 ///
 /// A width with room for none of them is a bare bar: no buttons at all, and the strip's background
 /// is what a caption too narrow even for close still draws (see `paint_caption`).
+/// Whether a pin's chrome is laid out right to left, as the configuration has it (see
+/// `pin_rtl_layout`): the caption's buttons against the left edge with the close button outermost
+/// there, the **Read only** pill beside them, and the name reading from them to the window's right
+/// edge.
+///
+/// It is one answer for the whole strip, read once by each place that places something from it, and
+/// every one of those places is the same layout mirrored rather than a second layout.
+fn laid_out_right_to_left() -> bool {
+    crate::config::pin_rtl_layout()
+}
+
 pub(crate) fn button_boxes(
     width: i32,
     height: i32,
@@ -230,7 +241,8 @@ pub(crate) fn button_boxes(
 
     let kept = &kinds[kinds.len() - capacity.min(kinds.len())..];
 
-    kept.iter()
+    let boxes: Vec<CaptionButtonBox> = kept
+        .iter()
         .enumerate()
         .map(|(index, kind)| {
             let from_the_right = kept.len() as i32 - 1 - index as i32;
@@ -245,7 +257,27 @@ pub(crate) fn button_boxes(
                 },
             }
         })
-        .collect()
+        .collect();
+
+    // A strip laid out right to left is the same strip mirrored, and mirroring the boxes is what
+    // keeps the buttons in their own order: the close button is still the outermost one, on the other
+    // side, rather than the strip's order being run backwards with the close button in the middle.
+    if laid_out_right_to_left() {
+        return boxes
+            .into_iter()
+            .map(|button| CaptionButtonBox {
+                kind: button.kind,
+                rect: RECT {
+                    left: width - button.rect.right,
+                    top: button.rect.top,
+                    right: width - button.rect.left,
+                    bottom: button.rect.bottom,
+                },
+            })
+            .collect();
+    }
+
+    boxes
 }
 
 /// Whether a caption of this width carries every button it has, which is what a name needs beside
@@ -274,10 +306,17 @@ pub(crate) fn button_strip(width: i32, height: i32, dpi: u32, maximizable: bool)
         return None;
     }
 
+    // The strip is the same strip mirrored: against the left edge rather than the right one.
+    let (left, right) = if laid_out_right_to_left() {
+        (0, kept as i32 * button)
+    } else {
+        (width - kept as i32 * button, width)
+    };
+
     Some(RECT {
-        left: width - kept as i32 * button,
+        left,
         top: 0,
-        right: width,
+        right,
         bottom: height,
     })
 }
@@ -319,13 +358,28 @@ pub(crate) fn title_room(width: i32, dpi: u32, maximizable: bool) -> i32 {
     // The height is a stand-in and not a measurement: only a button's left edge is read below, and a
     // button's left edge is its kind's own packing against the right of the strip.
     let buttons = button_boxes(width, 1, dpi, maximizable);
+    let padding =
+        2 * super::primitives::DpiScale::from_dpi(dpi).scaled(TITLE_PADDING_PIXELS as i32);
+
+    // The room the name has is what the buttons leave of the width: to the left of the strip in a
+    // caption read left to right, and to the right of it in one read right to left.
+    if laid_out_right_to_left() {
+        let left = buttons
+            .iter()
+            .map(|button| button.rect.right)
+            .max()
+            .unwrap_or(0);
+
+        return width - left - padding;
+    }
+
     let right = buttons
         .iter()
         .map(|button| button.rect.left)
         .min()
         .unwrap_or(width);
 
-    right - 2 * super::primitives::DpiScale::from_dpi(dpi).scaled(TITLE_PADDING_PIXELS as i32)
+    right - padding
 }
 
 /// Title room beside the **Read only** pill using `measurer` at `dpi`.
@@ -466,11 +520,23 @@ pub(crate) fn paint_caption(
         paint_button(surface, palette, caption, *button, scale);
     }
 
-    let title_right = buttons
-        .iter()
-        .map(|button| button.rect.left)
-        .min()
-        .unwrap_or(width);
+    // The edge the name stops at is the buttons' own edge toward the name: the strip's left edge in a
+    // caption read left to right, its right edge in one read right to left (see
+    // `laid_out_right_to_left`).
+    let rtl = laid_out_right_to_left();
+    let title_right = if rtl {
+        buttons
+            .iter()
+            .map(|button| button.rect.right)
+            .max()
+            .unwrap_or(0)
+    } else {
+        buttons
+            .iter()
+            .map(|button| button.rect.left)
+            .min()
+            .unwrap_or(width)
+    };
 
     // The **Read only** pill stands at the right end of the title area, immediately left of the
     // buttons: it is the last thing the strip says before the buttons begin, and it is drawn before
@@ -481,7 +547,33 @@ pub(crate) fn paint_caption(
     // for the pill to be about.
     let pill = caption
         .read_only
-        .then(|| super::page_marks::read_only_pill_box(surface, width, height, title_right, dpi))
+        .then(|| {
+            // The pill stands at the end of the name's room nearest the buttons, so a caption read
+            // right to left asks the right-anchored box for the mirrored edge and mirrors it back:
+            // one box serves both layouts rather than two that could drift apart.
+            let box_ = super::page_marks::read_only_pill_box(
+                surface,
+                width,
+                height,
+                if rtl {
+                    width - title_right
+                } else {
+                    title_right
+                },
+                dpi,
+            );
+
+            if rtl {
+                RECT {
+                    left: width - box_.right,
+                    top: box_.top,
+                    right: width - box_.left,
+                    bottom: box_.bottom,
+                }
+            } else {
+                box_
+            }
+        })
         .filter(|box_| {
             box_.right - box_.left > 0 && title_fits_beside_pill(width, dpi, caption.maximizable)
         });
@@ -496,16 +588,30 @@ pub(crate) fn paint_caption(
     // **The room asked for is the room the name actually has**, which is the pill's smaller one only
     // where a pill was drawn: a name given up against a pill that is not there is a caption that
     // stopped saying what the file is for a mark nothing is making (see `title_fits_beside_pill`).
-    let name_right = match pill {
-        Some(box_) => box_.left,
-        None => title_right,
+    // The name's room, both edges: from the caption's left edge in one read left to right, and from
+    // the strip's own edge to the window's right edge in one read right to left.
+    let (name_left, name_right) = match pill {
+        Some(box_) => {
+            if rtl {
+                (box_.right, width)
+            } else {
+                (0, box_.left)
+            }
+        }
+        None => {
+            if rtl {
+                (title_right, width)
+            } else {
+                (0, title_right)
+            }
+        }
     };
     let name_fits = match pill {
         Some(_) => title_fits_beside_pill(width, dpi, caption.maximizable),
         None => title_fits(width, dpi, caption.maximizable),
     };
     let title = if name_fits { caption.title } else { "" };
-    paint_title(surface, palette, title, name_right, scale);
+    paint_title(surface, palette, title, name_left, name_right, scale);
 
     // The tooltip is not drawn here: it is a panel of its own hanging below the strip, over
     // the media, and is the window's own business to place (see `tooltip_layout`). All this
@@ -539,6 +645,7 @@ pub(crate) fn paint_caption(
             always_on_top: caption.always_on_top,
             hovered: caption.hovered,
             pressed: caption.pressed,
+            rtl: laid_out_right_to_left(),
             background: palette.background,
             foreground: palette.foreground,
             accent: palette.accent,
@@ -571,6 +678,7 @@ struct CaptionStrip {
     always_on_top: bool,
     hovered: Option<CaptionButton>,
     pressed: Option<CaptionButton>,
+    rtl: bool,
     background: [u8; 3],
     foreground: [u8; 3],
     accent: [u8; 3],
@@ -609,6 +717,7 @@ impl CaptionStrip {
             && self.always_on_top == caption.always_on_top
             && self.hovered == caption.hovered
             && self.pressed == caption.pressed
+            && self.rtl == laid_out_right_to_left()
             && self.background == palette.background
             && self.foreground == palette.foreground
             && self.accent == palette.accent
@@ -816,11 +925,12 @@ fn paint_title(
     surface: &DibSurface,
     palette: &ChromePalette,
     title: &str,
+    from_left: i32,
     available_right: i32,
     scale: f32,
 ) {
     let padding = text_paint::scaled(TITLE_PADDING_PIXELS as i32, scale);
-    let left = padding;
+    let left = from_left + padding;
     let right = available_right - padding;
     if right <= left || title.is_empty() {
         return;

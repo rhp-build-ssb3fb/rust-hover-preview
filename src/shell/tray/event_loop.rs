@@ -22,9 +22,9 @@ use super::commands::{
     set_model_scale, set_mpv_engine_idle, set_mpv_path, set_office_engine, set_office_engine_idle,
     set_others_cache_mb, set_pin_end_of_file, set_pin_minimize_to, set_pin_mode_audio_seek,
     set_pin_nav_audio, set_pin_nav_image, set_pin_nav_others, set_pin_nav_video,
-    set_pin_scaling_mode, set_preview_scale, set_same_file_rehover_delay, set_settling_delay,
-    set_text_font_scale, set_text_scale, set_theme, set_theme_from_menu, set_tick_ms,
-    set_trigger_key_mode, set_vector_background, set_vector_scale, set_video_engine,
+    set_pin_page_order, set_pin_scaling_mode, set_preview_scale, set_same_file_rehover_delay,
+    set_settling_delay, set_text_font_scale, set_text_scale, set_theme, set_theme_from_menu,
+    set_tick_ms, set_trigger_key_mode, set_vector_background, set_vector_scale, set_video_engine,
     set_video_scale, set_video_volume, set_webview_idle, set_zoom_background,
     toggle_any_manager_on_hover, toggle_browse_dialog_preview, toggle_bypass_placement,
     toggle_check_for_updates, toggle_custom_preview_enabled, toggle_elevate_hand_offs,
@@ -32,9 +32,9 @@ use super::commands::{
     toggle_normalize_volume, toggle_pdf_auto_pin_on_hover, toggle_pdf_autofocus,
     toggle_pdf_full_mode, toggle_pin_always_on_top, toggle_pin_camera_follows, toggle_pin_enabled,
     toggle_pin_pause_audio, toggle_pin_pause_video, toggle_pin_playlist_always_open,
-    toggle_pin_shuffle, toggle_pin_start_tall, toggle_pin_update_enabled,
-    toggle_pin_update_move_to_top, toggle_pin_update_on_hover, toggle_preview_enabled,
-    toggle_preview_type, toggle_prioritize_keyboard, toggle_q_dir_previews,
+    toggle_pin_shuffle, toggle_pin_start_tall, toggle_pin_two_page_spread,
+    toggle_pin_update_enabled, toggle_pin_update_move_to_top, toggle_pin_update_on_hover,
+    toggle_preview_enabled, toggle_preview_type, toggle_prioritize_keyboard, toggle_q_dir_previews,
     toggle_remember_audio_volume, toggle_remember_video_volume, toggle_render_html,
     toggle_respect_away_timer, toggle_run_as_administrator, toggle_silent_auto_update,
     toggle_startup, toggle_text_dont_preview_secrets, toggle_text_show_extensionless,
@@ -101,8 +101,8 @@ use super::submenus::{install_engine, open_codec_page};
 
 use crate::app::{dialogs, updates, winget};
 use crate::config::config::{
-    MarkdownMode, OfficeEngine, PinMinimizeTo, PinNavFileTypes, PinScalingMode, PreviewType,
-    TextTheme, TriggerKeyMode, VOLUME_CHOICES,
+    MarkdownMode, OfficeEngine, PinMinimizeTo, PinNavFileTypes, PinPageOrder, PinScalingMode,
+    PreviewType, TextTheme, TriggerKeyMode, VOLUME_CHOICES,
 };
 use crate::shell::explorer_hook;
 use crate::{StartupTrace, RUNNING};
@@ -324,6 +324,18 @@ unsafe extern "system" fn tray_window_proc(
                     }
                     ID_TRAY_PIN_START_TALL => {
                         toggle_pin_start_tall();
+                    }
+                    ID_TRAY_PIN_TWO_PAGE_SPREAD => {
+                        toggle_pin_two_page_spread();
+                    }
+                    ID_TRAY_PIN_PAGE_ORDER_AUTO => {
+                        set_pin_page_order(PinPageOrder::Auto);
+                    }
+                    ID_TRAY_PIN_PAGE_ORDER_LTR => {
+                        set_pin_page_order(PinPageOrder::Ltr);
+                    }
+                    ID_TRAY_PIN_PAGE_ORDER_RTL => {
+                        set_pin_page_order(PinPageOrder::Rtl);
                     }
                     ID_TRAY_PIN_UPDATE => {
                         toggle_pin_update_enabled();

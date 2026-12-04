@@ -1030,6 +1030,51 @@ pub const DEFAULT_PIN_START_TALL: bool = false;
 /// `pin_click_outside_dismiss` and `pin_watch`). Off, a pin stays until it is closed.
 pub const DEFAULT_PIN_CLICK_OUTSIDE_DISMISS: bool = false;
 
+/// Which way round a two-page spread of a book is read.
+///
+/// A bound book's page one is a right-hand page, so an even-indexed page sits on the right of its
+/// spread and an odd one on the left in a book read left to right, and the other way round in a
+/// book read right to left. `Auto` follows the language this Windows is read in, which is the
+/// direction its reader reads a document in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PinPageOrder {
+    /// The direction this Windows is read in.
+    Auto,
+    /// Left to right: an even-indexed page on the right, an odd one on the left.
+    Ltr,
+    /// Right to left: an even-indexed page on the left, an odd one on the right.
+    Rtl,
+}
+
+impl PinPageOrder {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Ltr => "ltr",
+            Self::Rtl => "rtl",
+        }
+    }
+
+    /// The way a `config.ini` value names, or `None` for one that names no order at all.
+    pub(super) fn from_str(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "auto" | "automatic" | "system" | "follow system" => Some(Self::Auto),
+            "ltr" | "left to right" | "left-to-right" | "left_to_right" => Some(Self::Ltr),
+            "rtl" | "right to left" | "right-to-left" | "right_to_left" => Some(Self::Rtl),
+            _ => None,
+        }
+    }
+}
+
+/// What a two-page spread is read in unless the configuration says otherwise: the direction the
+/// system is read in, so an Arabic or Hebrew Windows opens a book the way its reader reads.
+pub const DEFAULT_PIN_PAGE_ORDER: PinPageOrder = PinPageOrder::Auto;
+
+/// Whether a book is shown as two pages lying open rather than one page at a time: on, the page a
+/// preview is drawn from is shown beside its neighbour across the binding, in the order
+/// `pin_page_order` names. Off, a book is one page, which is what this app has always shown.
+pub const DEFAULT_PIN_TWO_PAGE_SPREAD: bool = false;
+
 /// Whether a pin collapsed into its bubble holds the video it is playing where it is, which it
 /// does unless the configuration says otherwise: a bubble is a pin put away, and a film playing
 /// on behind one is heard from a window nobody can see. What is held is put back by the pin

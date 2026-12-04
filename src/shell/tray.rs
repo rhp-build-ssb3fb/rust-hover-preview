@@ -28,6 +28,7 @@ mod menus;
 mod submenus;
 
 pub(crate) use commands::toggle_pin_always_on_top;
+pub(crate) use commands::toggle_pin_click_outside_dismiss;
 pub(crate) use commands::toggle_preview_enabled;
 // What an engine install, and an update the app put on without asking, say back to the tray
 // window: one `WM_APP`-style message onto the window that owns the loop it ends or settles (see

@@ -33,3 +33,4 @@ jobs:
 # rebuild trigger 2026-12-04 b: preview shortcut over an other manager
 # rebuild trigger 2026-12-04 c: preview shortcut over an other manager (fix)
 # rebuild trigger 2026-12-04 d: adapter classes
+# rebuild trigger 2026-12-04 e: user-listed manager exes

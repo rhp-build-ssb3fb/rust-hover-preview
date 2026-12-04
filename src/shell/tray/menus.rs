@@ -27,8 +27,8 @@ use super::ids::{
     ID_TRAY_LIBREOFFICE_IDLE_BASE, ID_TRAY_MARKDOWN_RENDERED, ID_TRAY_MARKDOWN_SOURCE,
     ID_TRAY_MODEL_SCALE_BASE, ID_TRAY_MPV_IDLE_BASE, ID_TRAY_NORMALIZE_VIDEO_VOLUME,
     ID_TRAY_NORMALIZE_VOLUME, ID_TRAY_OPEN_CONFIG, ID_TRAY_OTHERS_CACHE_BASE,
-    ID_TRAY_PDF_AUTOFOCUS, ID_TRAY_PDF_FULL_MODE, ID_TRAY_PIN, ID_TRAY_PIN_ALWAYS_ON_TOP,
-    ID_TRAY_PIN_MINIMIZE_BUBBLE, ID_TRAY_PIN_MINIMIZE_TASKBAR,
+    ID_TRAY_PDF_AUTOFOCUS, ID_TRAY_PDF_AUTO_PIN, ID_TRAY_PDF_FULL_MODE, ID_TRAY_PIN,
+    ID_TRAY_PIN_ALWAYS_ON_TOP, ID_TRAY_PIN_MINIMIZE_BUBBLE, ID_TRAY_PIN_MINIMIZE_TASKBAR,
     ID_TRAY_PIN_MODE_AUDIO_CAMERA_FOLLOWS, ID_TRAY_PIN_MODE_AUDIO_END_OF_FILE_BASE,
     ID_TRAY_PIN_MODE_AUDIO_PLAYLIST_ALWAYS_OPEN, ID_TRAY_PIN_MODE_VIDEO_END_OF_FILE_BASE,
     ID_TRAY_PIN_PAUSE_AUDIO, ID_TRAY_PIN_PAUSE_VIDEO, ID_TRAY_PIN_RESTORE,
@@ -982,6 +982,17 @@ pub(super) unsafe fn populate_context_menu(
             },
         ID_TRAY_PDF_AUTOFOCUS,
         &default_label("Autofocus on PDF", DEFAULT_PDF_AUTOFOCUS),
+    );
+    append_labeled_item(
+        pdf_pin_mode,
+        MF_STRING
+            | if snap.pdf_auto_pin_on_hover {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PDF_AUTO_PIN,
+        "Auto-pin on Hover",
     );
     let pdf_menu_guard = MenuGuard::new()?;
     let pdf_menu = pdf_menu_guard.handle();

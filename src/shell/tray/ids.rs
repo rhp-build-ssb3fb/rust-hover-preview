@@ -292,6 +292,8 @@ define_tray_ids! {
     ID_TRAY_TEXT_DONT_PREVIEW_SECRETS : 1,
     ID_TRAY_PDF_AUTOFOCUS : 1,
     ID_TRAY_PDF_FULL_MODE : 1,
+    // `PDF → Pin Mode → Auto-pin on Hover`: whether a hovered PDF is pinned by itself after a short wait.
+    ID_TRAY_PDF_AUTO_PIN : 1,
     ID_TRAY_CUSTOM_PREVIEW_ENABLE : 1,
     ID_TRAY_CUSTOM_PREVIEW_EDIT : 1,
 

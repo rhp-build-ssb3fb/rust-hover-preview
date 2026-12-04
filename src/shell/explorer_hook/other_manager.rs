@@ -28,15 +28,29 @@ pub(super) fn other_log(line: &str) {
         *last = line.to_string();
     }
     let path = std::env::temp_dir().join("rhp-other-manager.log");
-    if std::fs::metadata(&path).map(|m| m.len() > 256 * 1024).unwrap_or(false) {
+    if std::fs::metadata(&path)
+        .map(|m| m.len() > 256 * 1024)
+        .unwrap_or(false)
+    {
         return;
     }
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
         let secs = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs() % 86400)
             .unwrap_or(0);
-        let _ = writeln!(file, "{:02}:{:02}:{:02} {}", secs / 3600, secs / 60 % 60, secs % 60, line);
+        let _ = writeln!(
+            file,
+            "{:02}:{:02}:{:02} {}",
+            secs / 3600,
+            secs / 60 % 60,
+            secs % 60,
+            line
+        );
     }
 }
 
@@ -63,8 +77,8 @@ pub(super) fn listed_manager_exes() -> Vec<String> {
     }
 
     let mut exes = Vec::new();
-    if let Some(path) =
-        crate::config::config::AppConfig::config_path().map(|path| path.with_file_name("other-managers.txt"))
+    if let Some(path) = crate::config::config::AppConfig::config_path()
+        .map(|path| path.with_file_name("other-managers.txt"))
     {
         if let Ok(text) = std::fs::read_to_string(&path) {
             for line in text.lines() {
@@ -120,7 +134,7 @@ pub(super) fn a_listed_manager_is_previewed(frame: HWND) -> bool {
     answer
 }
 
-/// The file name of the program behind a window, or `None` where the desktop will not say â a process
+/// The file name of the program behind a window, or `None` where the desktop will not say Ã¢ÂÂ a process
 /// this app may not ask about, or one already gone.
 fn the_image_name_of(frame: HWND) -> Option<String> {
     use windows::Win32::Foundation::CloseHandle;
@@ -318,7 +332,7 @@ fn folder_from_crumbs(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
 /// The folder a row of crumb names stands for, where one of the leading names is a drive.
 ///
 /// A crumb row may start with places that are not on the path (`This PC`, `Home`), so the path is
-/// started at the first name that reads as a drive â `C:`, `C:\` or `Local Disk (C:)` â and every
+/// started at the first name that reads as a drive Ã¢ÂÂ `C:`, `C:\` or `Local Disk (C:)` Ã¢ÂÂ and every
 /// name after it is a folder. The result is only an answer where it is a folder that is there.
 pub(super) fn folder_from_crumb_names(names: &[&str]) -> Option<PathBuf> {
     let start = names.iter().position(|name| drive_of(name).is_some())?;
@@ -343,7 +357,9 @@ fn drive_of(name: &str) -> Option<String> {
     }
     let open = name.rfind('(')?;
     let inside = name.get(open + 1..)?.strip_suffix(')')?;
-    (inside.chars().count() == 2).then(|| letter_of(inside)).flatten()
+    (inside.chars().count() == 2)
+        .then(|| letter_of(inside))
+        .flatten()
 }
 
 /// The names a row's accessible name may stand for: the name up to each `, ` in it, shortest first,
@@ -389,7 +405,10 @@ pub(super) fn item_path(
         "row {:?} in {} -> {}",
         name,
         folder.display(),
-        answer.as_deref().map_or_else(|| "no previewable file".to_string(), |p| p.display().to_string())
+        answer.as_deref().map_or_else(
+            || "no previewable file".to_string(),
+            |p| p.display().to_string()
+        )
     ));
     note_pin_click!(
         "other manager item  {}  in {}  -> {}",

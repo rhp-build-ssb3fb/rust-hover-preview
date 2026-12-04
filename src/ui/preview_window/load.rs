@@ -269,14 +269,46 @@ pub(super) fn load_book_page(
     let book = pdf_preview::book_page(page)?;
     let (page_width, page_height) = book.size;
 
+    // A book shown as two pages lying open is a box twice a page's width, with the gutter the
+    // drawing leaves between the pair, so the box the layout measured for one page is asked for the
+    // pair here (see `pin_two_page_spread`).
+    let spread = crate::config::pin_two_page_spread();
+    let (want_width, want_height) = if spread {
+        (
+            page_width
+                .saturating_mul(2)
+                .saturating_add(pdf_preview::SPREAD_GUTTER_PIXELS),
+            page_height,
+        )
+    } else {
+        (page_width, page_height)
+    };
+
     let (target_width, target_height) = scale_dimensions(
-        page_width,
-        page_height,
+        want_width,
+        want_height,
         max_width,
         max_height,
         preview_scale,
     );
-    let (pixels, width, height) = pdf_preview::render_book_page(page, target_width, target_height)?;
+
+    // A spread the reader cannot draw — the neighbour of a page that will not render — is the single
+    // page it always was rather than nothing at all.
+    let drawn = if spread {
+        pdf_preview::render_book_spread(
+            page,
+            target_width,
+            target_height,
+            crate::config::pin_page_order(),
+        )
+    } else {
+        None
+    };
+
+    let (pixels, width, height) = match drawn {
+        Some(spread) => spread,
+        None => pdf_preview::render_book_page(page, target_width, target_height)?,
+    };
 
     Some(static_image_media(
         Arc::new(ImageFrame::new(pixels, width, height, 0)),

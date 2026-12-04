@@ -657,6 +657,20 @@ pub(super) fn libre_box(path: &Path) -> Option<(u32, u32)> {
 /// one, the spinner's. Nothing is converted here: a book the engine has answered nothing for yet is
 /// the wait, and the loop asks for the page the moment there is a hover to ask for it (see
 /// `request_calibre_render`).
+fn book_box(book: pdf_preview::BookPage) -> (u32, u32) {
+    if crate::config::pin_two_page_spread() {
+        (
+            book.size
+                .0
+                .saturating_mul(2)
+                .saturating_add(pdf_preview::SPREAD_GUTTER_PIXELS),
+            book.size.1,
+        )
+    } else {
+        book.size
+    }
+}
+
 pub(super) fn calibre_box(path: &Path) -> Option<(u32, u32)> {
     if !calibre_render::available() {
         // Nothing to convert it with, so there is nothing to show: a machine without the engine
@@ -666,7 +680,7 @@ pub(super) fn calibre_box(path: &Path) -> Option<(u32, u32)> {
     }
 
     if let Some(page) = calibre_render::rendered_page(path) {
-        return pdf_preview::book_page(&page).map(|book| book.size);
+        return pdf_preview::book_page(&page).map(book_box);
     }
 
     // A book the engine has already turned down is not one to wait for.

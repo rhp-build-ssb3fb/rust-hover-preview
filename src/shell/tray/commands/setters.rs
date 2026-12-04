@@ -37,8 +37,9 @@ use crate::config::config::{
     sanitize_animated_webp_budget_mb, sanitize_decode_budget_gb, sanitize_document_cache_mb,
     sanitize_general_disk_cache_mb, sanitize_image_cache_mb, sanitize_image_disk_cache_mb,
     sanitize_others_cache_mb, sanitize_text_font_scale_percent, sanitize_tick_ms, AudioSeek,
-    AvoidMode, MarkdownMode, OfficeEngine, PinMinimizeTo, PinNavFileTypes, PinScalingMode,
-    PreviewScale, PreviewType, TextTheme, TriggerKeyMode, VideoEngine, VOLUME_CHOICES,
+    AvoidMode, MarkdownMode, OfficeEngine, PinMinimizeTo, PinNavFileTypes, PinPageOrder,
+    PinScalingMode, PreviewScale, PreviewType, TextTheme, TriggerKeyMode, VideoEngine,
+    VOLUME_CHOICES,
 };
 use crate::config::{commit_config, publish_config_change, snapshot};
 use crate::formats::codecs;
@@ -648,6 +649,16 @@ pub(in super::super) fn set_pin_nav_others(mode: PinNavFileTypes) {
 pub(in super::super) fn set_pin_minimize_to(target: PinMinimizeTo) {
     commit_config(|config| {
         config.pin_minimize_to = target;
+    });
+}
+
+/// Which way round a two-page spread of a book is read: the direction this Windows is read in, or
+/// one the user names (see `pin_page_order` and `pdf_preview::render_book_spread`). Nothing on
+/// screen changes until the next page is drawn, which is the next hover or the next file a pin is
+/// shown.
+pub(in super::super) fn set_pin_page_order(order: PinPageOrder) {
+    commit_config(|config| {
+        config.pin_page_order = order;
     });
 }
 

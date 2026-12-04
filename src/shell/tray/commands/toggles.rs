@@ -489,6 +489,16 @@ pub fn toggle_pin_start_tall() {
     });
 }
 
+/// Whether a book is shown as two pages lying open rather than one page at a time: the page a
+/// preview is drawn from beside its neighbour across the binding (see `pin_two_page_spread` and
+/// `pdf_preview::render_book_spread`). A preview that is up is not redrawn by turning it over; the
+/// next hover, and the next file a pin is shown, is drawn the new way.
+pub(in super::super) fn toggle_pin_two_page_spread() {
+    commit_config(|config| {
+        config.pin_two_page_spread = !config.pin_two_page_spread;
+    });
+}
+
 /// Whether a preview is made where a **browse dialog** is showing is a setting rather than a view of
 /// one, and it is read by the Explorer hook on its next tick like the pick switches above (see
 /// `browse_dialog_preview_enabled`).

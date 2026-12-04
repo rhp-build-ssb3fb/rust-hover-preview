@@ -579,7 +579,10 @@ pub(super) fn normalize_media_path(path: PathBuf) -> Option<PathBuf> {
     // asked about again for any of it (see `crate::formats::head::Facts`).
     let facts = crate::formats::head::Facts::read(&path)?;
 
-    if !facts.is_file() || facts.needs_download() || !is_media_file_with_facts(&path, &facts) {
+    // A folder is kept as a subject of its own: it is not a file, and there is no content of its to
+    // fetch or read — what a preview of it shows is its own listing (see `readers::folder_listing`).
+    let is_a_subject = facts.is_file() || facts.is_dir();
+    if !is_a_subject || facts.needs_download() || !is_media_file_with_facts(&path, &facts) {
         return None;
     }
 

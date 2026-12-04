@@ -489,6 +489,14 @@ pub(super) fn is_media_file(path: &Path) -> bool {
 /// content says it is, decided the way it is decided everywhere else (see
 /// `crate::formats::head::Facts`).
 pub(super) fn is_media_file_with_facts(path: &Path, facts: &crate::formats::head::Facts) -> bool {
+    // **A folder is a hover's subject in its own right**, and everything below this line is about a
+    // file's content: what its bytes say it is, which format claims its name, whether a preset of the
+    // user's claims it. A folder has none of those and does not need them — what its preview is drawn
+    // from is its own listing (see `readers::folder_listing` and `MediaType::Folder`).
+    if facts.is_dir() {
+        return true;
+    }
+
     if !facts.is_file() {
         return false;
     }

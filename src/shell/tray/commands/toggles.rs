@@ -401,7 +401,10 @@ pub(crate) fn toggle_preview_enabled() {
     });
     // A shortcut that was answered leaves this line; one that was never counted leaves none, which is
     // what tells a hover that ignores the key from a key that never reached the switch.
-    crate::shell::explorer_hook::note_other_log(&format!("preview shortcut: previews {}", if enabled { "on" } else { "off" }));
+    crate::shell::explorer_hook::note_other_log(&format!(
+        "preview shortcut: previews {}",
+        if enabled { "on" } else { "off" }
+    ));
 }
 
 /// Whether the app asks GitHub for a newer release on its own: the `System → Check

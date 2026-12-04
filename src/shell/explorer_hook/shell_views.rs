@@ -561,12 +561,11 @@ pub(super) fn get_file_under_cursor(
     // file at the same box under a parked pointer, and the memo would go on answering the file of the row
     // that has gone (see `everything` and `q_dir`). A pane that navigates puts another file at the same
     // box the same way.
-    if window
-        .as_ref()
-        .is_some_and(|window| window.is(Listing::Everything)
-                || window.is(Listing::QDir)
-                || window.is(Listing::OtherManager))
-    {
+    if window.as_ref().is_some_and(|window| {
+        window.is(Listing::Everything)
+            || window.is(Listing::QDir)
+            || window.is(Listing::OtherManager)
+    }) {
         let look = resolve_file_under_cursor(resolver, point, window.as_ref());
         resolver.remember_probe(point, look.path.clone());
         return look.path;

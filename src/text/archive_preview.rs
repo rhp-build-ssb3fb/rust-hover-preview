@@ -130,6 +130,46 @@ pub(crate) fn render(
     Some((surface.pixels(), surface.width, surface.height))
 }
 
+/// The entry a point on the page is over, as the listing names it, and whether it is a folder.
+///
+/// It is what a hand on a row asks: a folder's page is a list of what the folder holds, and the row
+/// under the pointer is the child the pointer is on. The page is built for the box it is drawn in,
+/// because a row's place is the box's answer — the same box the paint was given, so the row a hand is
+/// over is the row the paint put under it. A point on the header, on the hairline under it, on the note
+/// at the bottom or in the padding answers nothing.
+pub(crate) fn entry_at(
+    path: &Path,
+    y: i32,
+    width: u32,
+    height: u32,
+    dpi: u32,
+    options: ArchivePreviewOptions,
+) -> Option<(String, bool)> {
+    let listing = archive_listing::listing_for(path, None)?;
+    let theme = text_theme::loaded(options.theme)?;
+    let name = file_name(path);
+
+    let dc = unsafe { CreateCompatibleDC(None) };
+    if dc.0.is_null() {
+        return None;
+    }
+    let page = TextMetrics::new(dc, dpi, options.font_scale_percent)
+        .map(|metrics| build_page(&listing, &name, theme, &metrics, width, height));
+    unsafe {
+        let _ = DeleteDC(dc);
+    }
+
+    let page = page?;
+    page.lines
+        .iter()
+        .zip(page.entries.iter())
+        .find_map(|(line, entry)| {
+            (y >= line.top && y < line.top + line.height)
+                .then(|| entry.clone())
+                .flatten()
+        })
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name()
         .map(|name| name.to_string_lossy().to_string())
@@ -428,6 +468,10 @@ struct PageLine {
 /// A painted page: what to draw and how big it came out.
 struct Page {
     lines: Vec<PageLine>,
+    /// What each line is an entry of, where it is one: the header, the hairline under it and the note
+    /// below the rows are lines of the page rather than of the listing, so a hand on one of them is a
+    /// hand on nothing (see `entry_at`). One per line, in the same order, so the two are read together.
+    entries: Vec<Option<(String, bool)>>,
     width: u32,
     height: u32,
     padding: i32,
@@ -518,6 +562,7 @@ fn build_page(
     if room < body_height {
         return Page {
             lines: Vec::new(),
+            entries: Vec::new(),
             width,
             height: 1,
             padding,
@@ -542,6 +587,7 @@ fn build_page(
     let name_room = content_right - size_column - gap;
 
     let mut lines = Vec::new();
+    let mut entries: Vec<Option<(String, bool)>> = Vec::new();
     let mut top = padding;
 
     lines.push(PageLine {
@@ -550,6 +596,7 @@ fn build_page(
         height: header_height,
         rule: false,
     });
+    entries.push(None);
     top += header_height + scaled(RULE_GAP_PIXELS, metrics.scale);
     lines.push(PageLine {
         runs: Vec::new(),
@@ -557,6 +604,7 @@ fn build_page(
         height: scaled(RULE_PIXELS, metrics.scale),
         rule: true,
     });
+    entries.push(None);
     top += scaled(RULE_PIXELS, metrics.scale) + scaled(RULE_GAP_PIXELS, metrics.scale);
 
     let face = icon_face();
@@ -619,6 +667,7 @@ fn build_page(
             height: body_height,
             rule: false,
         });
+        entries.push(Some((row.name.clone(), row.is_dir)));
         top += body_height;
     }
 
@@ -635,11 +684,13 @@ fn build_page(
             height: body_height,
             rule: false,
         });
+        entries.push(None);
         top += body_height;
     }
 
     Page {
         lines,
+        entries,
         width,
         height: box_height.min((top + padding) as u32).max(1),
         padding,

@@ -248,6 +248,16 @@ pub const DEFAULT_EVERYTHING_PREVIEWS: bool = true;
 /// the hook reads stays Q-Dir's class, and it is the preview that is not made there (see
 /// `q_dir_class_matches` and `a_listing_is_previewed`).
 pub const DEFAULT_Q_DIR_PREVIEWS: bool = true;
+/// Whether a hover is read through UI Automation in **a file manager this app does not name**: one whose
+/// window class is not in `window_classes::OTHER_MANAGER_CLASSES` and whose program is not in
+/// `other-managers.txt`.
+///
+/// It is on where the app starts, because a manager the app does not know is exactly the one the user
+/// cannot fix by naming it, and the reader answers only where a list control is under the pointer — a
+/// browser, an editor and a terminal are never asked (see `any_manager_class_matches`). Off, only the
+/// managers this app names are read and every other window is the window it was before the feature (see
+/// `any_manager_on_hover` and `app::seam::ANY_MANAGER_PREVIEWS`).
+pub const DEFAULT_ANY_MANAGER_ON_HOVER: bool = true;
 /// The key that turns previews on or off while File Explorer is in front. F7 by default,
 /// so the switch has a shortcut without taking a key another program may be using.
 pub const DEFAULT_TOGGLE_KEY: &str = "f7";

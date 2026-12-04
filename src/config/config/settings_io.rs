@@ -91,6 +91,7 @@ pub(super) const SETTING_GROUPS: &[(&str, &[&str])] = &[
             "browse_dialog_preview_enabled",
             "everything_previews",
             "q_dir_previews",
+            "any_manager_on_hover",
             "check_for_updates",
             "silent_auto_update",
             "update_check_hours",

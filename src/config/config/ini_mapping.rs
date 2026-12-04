@@ -114,6 +114,11 @@ impl AppConfig {
             "q_dir_previews",
             Some(self.q_dir_previews.to_string()),
         );
+        ini.set(
+            CONFIG_SECTION,
+            "any_manager_on_hover",
+            Some(self.any_manager_on_hover.to_string()),
+        );
         ini.set(CONFIG_SECTION, "toggle_key", Some(self.toggle_key.clone()));
         ini.set(
             CONFIG_SECTION,
@@ -773,6 +778,11 @@ impl AppConfig {
         // before the switch existed is where it starts (see `q_dir_previews`).
         if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "q_dir_previews") {
             self.q_dir_previews = value;
+        }
+        // Whether a hover in a file manager this app does not name is read, read the same way: no key
+        // in a file written before the switch existed is where it starts (see `any_manager_on_hover`).
+        if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "any_manager_on_hover") {
+            self.any_manager_on_hover = value;
         }
         // The key that turns previews on or off from Explorer, read the way the trigger and
         // pin keys are: a name that is empty is nothing to bind, and an unreadable one is left

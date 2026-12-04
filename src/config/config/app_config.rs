@@ -6,8 +6,8 @@ use crate::readers::tone_map::Curve;
 
 use super::defaults::{
     DEFAULT_AFK_TIMER_SECS, DEFAULT_ANIMATED_FPS_MAX, DEFAULT_ANIMATED_SCALE_PERCENT,
-    DEFAULT_ANIMATED_WEBP_BUDGET_MB, DEFAULT_AUDIO_MARK_OFFSET_Y, DEFAULT_AUDIO_VOLUME,
-    DEFAULT_BROWSE_DIALOG_PREVIEW_ENABLED, DEFAULT_CHECK_FOR_UPDATES,
+    DEFAULT_ANIMATED_WEBP_BUDGET_MB, DEFAULT_ANY_MANAGER_ON_HOVER, DEFAULT_AUDIO_MARK_OFFSET_Y,
+    DEFAULT_AUDIO_VOLUME, DEFAULT_BROWSE_DIALOG_PREVIEW_ENABLED, DEFAULT_CHECK_FOR_UPDATES,
     DEFAULT_CUSTOM_PREVIEW_ENABLED, DEFAULT_DECODE_BUDGET_GB, DEFAULT_DOCUMENT_CACHE_MB,
     DEFAULT_ELEVATE_HAND_OFFS, DEFAULT_EVERYTHING_PREVIEWS, DEFAULT_F3D_PATH,
     DEFAULT_GENERAL_DISK_CACHE_MB, DEFAULT_HDR_EXPOSURE, DEFAULT_HDR_TONE_MAP,
@@ -104,6 +104,14 @@ pub struct AppConfig {
     /// no lock, and the setting is published and read where a preview is decided instead (see
     /// `app::seam::Q_DIR_PREVIEWS`).
     pub q_dir_previews: bool,
+    /// Whether a hover is read through UI Automation in **a file manager this app does not name** (see
+    /// the `Preview Settings → General → Any file manager` row and `DEFAULT_ANY_MANAGER_ON_HOVER`).
+    ///
+    /// Off, only the managers this app names are read — the classes in `window_classes` and the programs
+    /// in `other-managers.txt` — and every other window is the window it was before the feature: the class
+    /// predicates stay the classes they are, because a hook callback may take no lock, and the setting is
+    /// published and read where a preview is decided instead (see `app::seam::ANY_MANAGER_PREVIEWS`).
+    pub any_manager_on_hover: bool,
     /// The key that turns previews on or off while File Explorer is the foreground window,
     /// by the same spellings the trigger and pin keys accept.
     pub toggle_key: String,
@@ -883,6 +891,7 @@ impl Default for AppConfig {
             browse_dialog_preview_enabled: DEFAULT_BROWSE_DIALOG_PREVIEW_ENABLED,
             everything_previews: DEFAULT_EVERYTHING_PREVIEWS,
             q_dir_previews: DEFAULT_Q_DIR_PREVIEWS,
+            any_manager_on_hover: DEFAULT_ANY_MANAGER_ON_HOVER,
             toggle_key: DEFAULT_TOGGLE_KEY.to_string(),
             trigger_key: "alt".to_string(),
             trigger_key_mode: TriggerKeyMode::Disable,

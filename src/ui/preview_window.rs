@@ -130,6 +130,7 @@ mod pin_detach;
 mod pin_drag;
 // Files dragged onto a pinned window: what a drop of them is, and the one message it becomes (see
 // `pin_drop`).
+mod folder_hover;
 mod pin_drop;
 mod pin_film_host;
 mod pin_film_thumbnail;

@@ -69,6 +69,10 @@ pub(crate) enum TransportPart {
     /// volume button is — and one only a picture that plays carries, since a film's pace is its
     /// player's and a file's own is what moves here (see `PinFps`).
     Fps,
+    /// The button that opens the pin's own menu, which is the panel a right-click on the chrome
+    /// puts up: the same rows under the same press, reached from the bar a hand is already on
+    /// rather than from a right-click on the picture (see `open_pin_menu`).
+    More,
 }
 
 /// Where the parts of a transport bar are, in the bar's own coordinates: the button, the bar
@@ -88,6 +92,10 @@ pub(crate) struct TransportLayout {
     /// on every other bar: the same square as the level's, because it is the same button a hand
     /// reaches for, saying the one thing its own slider changes.
     pub(crate) fps: RECT,
+    /// The menu's button, one step in from the far end on every bar: the panel behind it is the
+    /// window's own rather than the player's, so it is drawn and answered even where the player
+    /// cannot be told anything at all (see `TransportPart::More`).
+    pub(crate) more: RECT,
 }
 
 /// The room a clock takes at a display's scale, from the string it is written as: the clocks are
@@ -255,6 +263,18 @@ pub(crate) fn transport_layout(shape: BarShape) -> TransportLayout {
     } else {
         (last, nothing)
     };
+    // And the menu's button beside it, one square in from the far end: the level (or the pace)
+    // keeps the corner the way it does on every player that has both, and the panel the button
+    // opens is placed from the button's own box rather than from the edge of the window. It is
+    // held no further left than the strip's own padding, so a bar too narrow to carry it draws it
+    // over the room it has rather than off its end.
+    let more_left = (last.left - gap - play_side).max(padding);
+    let more = RECT {
+        left: more_left,
+        top: last.top,
+        right: (more_left + play_side).min(last.left),
+        bottom: last.bottom,
+    };
     let content_left = if button { play.right + gap } else { padding };
     let elapsed = RECT {
         left: content_left,
@@ -262,7 +282,7 @@ pub(crate) fn transport_layout(shape: BarShape) -> TransportLayout {
         right: content_left + label,
         bottom: height,
     };
-    let controls_left = if animated { fps.left } else { volume.left };
+    let controls_left = more.left;
     let total = RECT {
         left: (controls_left - gap - label).max(elapsed.right),
         top: 0,
@@ -284,6 +304,7 @@ pub(crate) fn transport_layout(shape: BarShape) -> TransportLayout {
         total,
         volume,
         fps,
+        more,
     }
 }
 
@@ -313,6 +334,12 @@ pub(crate) fn transport_part_at(shape: BarShape, x: i32, y: i32) -> Option<Trans
     // `TransportPart::Fps`).
     if animated && inside(layout.fps) {
         return Some(TransportPart::Fps);
+    }
+    // The menu's button is answered on every bar, before the early answer below: the rows behind
+    // it are the window's own — the ways out of the file, the walk, and the settings it is drawn
+    // by — so a bar whose player can be told nothing still holds a door a hand comes to it for.
+    if inside(layout.more) {
+        return Some(TransportPart::More);
     }
 
     // A bar with no player behind it and no button of its own is a read-out, and the early answer
@@ -613,6 +640,10 @@ pub(crate) struct TransportState {
     /// Whether the FPS popup is open — a button whose own slider is up is a button held down, the
     /// way an open volume popup is.
     pub(crate) fps_open: bool,
+    /// Whether the pin's own menu is up, which is the menu's button lit for the same reason: the
+    /// panel came out of it, and what it came out of should still say where it belongs (see
+    /// `paint_more_button`).
+    pub(crate) menu_open: bool,
     /// The frame of the file a hand on the track is standing at, and how many the file plays: a
     /// drag of a picture that plays is a walk through its frames rather than through seconds of a
     /// player, and the count of where the hand is written beside the clock says which frame the
@@ -685,6 +716,11 @@ pub(crate) fn paint_transport(
     if state.animated {
         paint_fps_button(surface, palette, state, layout.fps, scale);
     }
+
+    // And the menu's button, which every bar carries: the panel behind it is the window's own
+    // rather than the player's, so a bar whose player answers nothing at all still has a door to
+    // the rows a hand comes to it for (see `TransportPart::More`).
+    paint_more_button(surface, palette, state, layout.more, scale);
 
     // The bar: a track, what has been played filled in, and a thumb at the playhead.
     let filled = match (state.position, state.duration) {
@@ -1088,6 +1124,58 @@ fn paint_fps_button(
         palette.foreground,
         palette.background,
     );
+}
+
+/// Paint the bar's menu button: three dots, the mark every player uses for the rest of what it can
+/// do, in the same chip the level and the pace light as.
+///
+/// The panel it opens is the pin's own menu — the rows a right-click on the chrome puts up — so the
+/// button is this app's control the way the other two on the strip are, and it is drawn on a bar
+/// whose player answers nothing at all (see `TransportPart::More`).
+fn paint_more_button(
+    surface: &DibSurface,
+    palette: &ChromePalette,
+    state: &TransportState,
+    rect: RECT,
+    scale: f32,
+) {
+    let pressed = state.pressed == Some(TransportPart::More);
+    let buffer = unsafe {
+        std::slice::from_raw_parts_mut(
+            surface_pixels(surface),
+            surface.width as usize * surface.height as usize * 4,
+        )
+    };
+    let width = surface.width as i32;
+
+    if state.hovered == Some(TransportPart::More) || pressed || state.menu_open {
+        let radius = text_paint::scaled(VOLUME_BUTTON_RADIUS, scale) as f32;
+        let wash = if pressed || state.menu_open {
+            palette.hover(0.18)
+        } else {
+            palette.hover(0.10)
+        };
+        fill_round_rect(buffer, width, rect, radius, wash, wash, 1.0);
+    }
+
+    // Three dots in a row on the button's own centre, the widest that fit its box with a gap
+    // between them: the mark is read at a glance, and a dot that fills the chip is a full stop.
+    let center_x = (rect.left + rect.right) as f32 / 2.0;
+    let center_y = (rect.top + rect.bottom) as f32 / 2.0;
+    let side = (rect.bottom - rect.top).max(1) as f32;
+    let dot = (text_paint::scaled(2, scale).max(1) as f32).min(side / 8.0);
+    let step = (dot * 2.5).max(3.0);
+    for index in -1..=1 {
+        fill_disc(
+            buffer,
+            width,
+            center_x + step * f32::from(index as i16),
+            center_y,
+            dot,
+            palette.foreground,
+            1.0,
+        );
+    }
 }
 
 /// Paint the volume button: a speaker with the sound leaving it, or the same speaker crossed out

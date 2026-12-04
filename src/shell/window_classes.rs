@@ -25,7 +25,7 @@ use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::WindowsAndMessaging::{
     ChildWindowFromPointEx, FindWindowExW, GetAncestor, GetClassNameW, GetDlgItem,
-    GetForegroundWindow, GetWindow, GetWindowRect, IsWindowVisible, WindowFromPoint,
+    GetCursorPos, GetForegroundWindow, GetWindow, GetWindowRect, IsWindowVisible, WindowFromPoint,
     CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, GA_ROOT, GW_HWNDNEXT,
 };
 
@@ -316,6 +316,26 @@ pub(crate) fn other_manager_class_matches(hwnd: HWND) -> bool {
                     .zip(class.iter())
                     .all(|(ch, b)| *ch < 0x80 && (*ch as u8).eq_ignore_ascii_case(b))
         })
+    }
+}
+
+/// Whether the pointer is over the frame of a file manager in `OTHER_MANAGER_CLASSES` right now.
+///
+/// **A shortcut is the listing's, and the listing is not always the window in front.** A manager
+/// read through UI Automation is hovered without ever being activated — the pointer answers hovers,
+/// and activation is a click's business — so a key read off `GetForegroundWindow` alone is answered
+/// with whatever program was last clicked, and it does nothing in the listing the user is working in.
+/// Asked of the window under the pointer instead, whose frame's class is the whole of the test: one
+/// `GetCursorPos`, one `WindowFromPoint` and one class compare, no lock and no allocation, so a
+/// low-level hook may ask it (see `the_window_under_the_point` and `other_manager_class_matches`).
+pub(crate) fn an_other_manager_is_under_the_pointer() -> bool {
+    unsafe {
+        let mut point = POINT::default();
+        if GetCursorPos(&mut point).is_err() {
+            return false;
+        }
+        let under = the_window_under_the_point(point);
+        !under.is_invalid() && other_manager_class_matches(under)
     }
 }
 

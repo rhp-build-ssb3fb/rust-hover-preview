@@ -25,7 +25,7 @@ use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::WindowsAndMessaging::{
     ChildWindowFromPointEx, FindWindowExW, GetAncestor, GetClassNameW, GetCursorPos, GetDlgItem,
-    GetForegroundWindow, GetWindow, GetWindowRect, IsWindowVisible, WindowFromPoint,
+    GetForegroundWindow, GetParent, GetWindow, GetWindowRect, IsWindowVisible, WindowFromPoint,
     CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, GA_ROOT, GW_HWNDNEXT,
 };
 
@@ -336,6 +336,76 @@ pub(crate) fn other_manager_class_matches(hwnd: HWND) -> bool {
                     .all(|(ch, b)| *ch < 0x80 && (*ch as u8).eq_ignore_ascii_case(b))
         })
     }
+}
+
+/// The classes the system's own list controls are drawn in: the window a manager's rows are drawn in when
+/// it does not draw them itself.
+///
+/// **It is what keeps a browser, an editor and a terminal out of the generic reader.** A row of somebody's
+/// listing is drawn in one of these far more often than not, and `Chrome_RenderWidgetHostHWND`, the
+/// WebView2 host and an editor's own surface are none of them, so a hover in one of those is answered
+/// before any UI Automation call is made — the cost this app cannot pay on every tick (see
+/// `any_manager_class_matches`).
+const LIST_CONTROL_CLASSES: &[&[u8]] = &[
+    b"syslistview32",
+    b"directuihwnd",
+    b"tlistview",
+    b"tshelllistview",
+];
+
+/// Whether `hwnd`'s class is one of `classes`, matched whole and case-insensitively over ASCII: one
+/// `GetClassNameW`, no lock and no allocation, so a low-level hook may ask it.
+fn class_is_one_of(hwnd: HWND, classes: &[&[u8]]) -> bool {
+    if hwnd.is_invalid() {
+        return false;
+    }
+
+    unsafe {
+        let mut class_name = [0u16; 64];
+        let len = GetClassNameW(hwnd, &mut class_name);
+        if len <= 0 {
+            return false;
+        }
+        let class_name = &class_name[..len as usize];
+        classes.iter().any(|class| {
+            class_name.len() == class.len()
+                && class_name
+                    .iter()
+                    .zip(class.iter())
+                    .all(|(ch, b)| *ch < 0x80 && (*ch as u8).eq_ignore_ascii_case(b))
+        })
+    }
+}
+
+/// Whether `window` — the window under the pointer, or the window an item is drawn in — stands in a **file
+/// manager this app does not name**: a window that is not Explorer's own and whose rows are drawn in a list
+/// control (see `LIST_CONTROL_CLASSES`).
+///
+/// Two `GetClassNameW` calls and, where neither says anything, one `GetParent`: a manager that draws its
+/// rows with `SysListView32` puts the pointer on that window itself, and one that wraps the list in a panel
+/// puts the pointer on a child of it. Nothing is allocated and no lock is taken, so a low-level hook may
+/// ask it (see `app::seam::an_any_manager_is_previewed`, which is where the setting is read beside it).
+///
+/// **Explorer's own frames are never this**, whatever control their rows are drawn in: a folder view is
+/// `Shell`'s road, and `explorer_class_matches` is what keeps it.
+pub(crate) fn any_manager_class_matches(window: HWND) -> bool {
+    if window.is_invalid() {
+        return false;
+    }
+
+    let frame = the_frame_of(window);
+    if frame.is_invalid() || explorer_class_matches(frame) {
+        return false;
+    }
+
+    if class_is_one_of(window, LIST_CONTROL_CLASSES) || class_is_one_of(frame, LIST_CONTROL_CLASSES)
+    {
+        return true;
+    }
+
+    // Safety: asks the desktop for the parent of a handle it gave out; dereferences nothing.
+    let parent = unsafe { GetParent(window) };
+    !parent.is_invalid() && class_is_one_of(parent, LIST_CONTROL_CLASSES)
 }
 
 /// Whether the pointer is over the frame of a file manager in `OTHER_MANAGER_CLASSES` right now.

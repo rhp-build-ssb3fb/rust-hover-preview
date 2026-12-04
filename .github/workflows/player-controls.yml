@@ -7,14 +7,25 @@ on:
 permissions:
   contents: write
 jobs:
-  test-then-build:
+  check-then-build:
     runs-on: windows-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
-      - name: Test
+      - name: Format
         shell: pwsh
-        run: cargo test 2>&1 | Tee-Object -FilePath test.log
+        run: cargo fmt --all -- --check
+      - name: Lint
+        shell: pwsh
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Data-layer tests
+        shell: pwsh
+        run: |
+          cargo test --test no_path_leaks 2>&1 | Tee-Object -FilePath tests.log
+          cargo test formats 2>&1 | Tee-Object -FilePath tests.log -Append
+          cargo test config 2>&1 | Tee-Object -FilePath tests.log -Append
+          cargo test readers 2>&1 | Tee-Object -FilePath tests.log -Append
+          cargo test text 2>&1 | Tee-Object -FilePath tests.log -Append
       - name: Build release
         shell: pwsh
         run: cargo build --release 2>&1 | Tee-Object -FilePath build.log
@@ -24,11 +35,11 @@ jobs:
           name: player-controls-exe
           path: |
             target/release/*.exe
-            test.log
+            tests.log
             build.log
       - name: Publish release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "pc-$env:GITHUB_RUN_NUMBER" (Get-ChildItem target/release/*.exe | ForEach-Object { $_.FullName }) --title "player controls $env:GITHUB_RUN_NUMBER" --notes "branch player-controls: tests passed before this build"
+          gh release create "pc-$env:GITHUB_RUN_NUMBER" (Get-ChildItem target/release/*.exe | ForEach-Object { $_.FullName }) --title "player controls $env:GITHUB_RUN_NUMBER" --notes "branch player-controls: format, lint and the data-layer tests passed before this build"

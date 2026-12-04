@@ -1075,6 +1075,12 @@ pub const DEFAULT_PIN_PAGE_ORDER: PinPageOrder = PinPageOrder::Auto;
 /// `pin_page_order` names. Off, a book is one page, which is what this app has always shown.
 pub const DEFAULT_PIN_TWO_PAGE_SPREAD: bool = false;
 
+/// Whether a pin's chrome is laid out right to left: the caption's buttons against the left edge with
+/// the close button outermost there, the **Read only** pill beside them, and the name reading from
+/// there to the window's right edge. Off, the strip is the one this app has always drawn, read left to
+/// right (see `pin_rtl_layout`).
+pub const DEFAULT_PIN_RTL_LAYOUT: bool = false;
+
 /// Whether a pin collapsed into its bubble holds the video it is playing where it is, which it
 /// does unless the configuration says otherwise: a bubble is a pin put away, and a film playing
 /// on behind one is heard from a window nobody can see. What is held is put back by the pin

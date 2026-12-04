@@ -1180,6 +1180,17 @@ impl PinTooltip {
                 Some(format!("Open With {}", self.default_app))
             }
             pin_chrome::CaptionButton::OpenWithList => Some("Open With...".to_string()),
+            // The button says what pressing it does, which is the state it is not in: a pin that a
+            // press outside would let go of is offered the pin, and one that stays is offered the way
+            // out (see `config::pin_click_outside_dismiss`).
+            pin_chrome::CaptionButton::Pin => Some(
+                if crate::config::pin_click_outside_dismiss() {
+                    "Pin"
+                } else {
+                    "Unpin"
+                }
+                .to_string(),
+            ),
             pin_chrome::CaptionButton::AlwaysOnTop => Some("Always on Top".to_string()),
             pin_chrome::CaptionButton::Detach => Some("Detach Window".to_string()),
             _ => None,

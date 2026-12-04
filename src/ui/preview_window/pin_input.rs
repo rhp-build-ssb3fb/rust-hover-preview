@@ -1907,6 +1907,14 @@ pub(super) unsafe fn pinned_release(hwnd: HWND, x: i32, y: i32, window: &dyn Pin
 
         if still_on_it {
             match button {
+                // The pin's own pin, the same road as the always-on-top beside it: the setting has a
+                // file behind it, so the flip is asked for here and made on the tray side, and the
+                // caption is repainted from the answer the flip sends.
+                pin_chrome::CaptionButton::Pin => {
+                    crate::app::seam::send_tray(
+                        crate::app::seam::TrayMessage::TogglePinClickOutsideDismiss,
+                    );
+                }
                 pin_chrome::CaptionButton::AlwaysOnTop => {
                     crate::app::seam::send_tray(
                         crate::app::seam::TrayMessage::TogglePinAlwaysOnTop,

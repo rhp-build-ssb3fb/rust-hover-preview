@@ -48,6 +48,7 @@ pub(super) use setters::{
     toggle_pin_playlist_always_open, toggle_pin_shuffle, PinShuffle,
 };
 pub(crate) use toggles::toggle_pin_always_on_top;
+pub(crate) use toggles::toggle_pin_click_outside_dismiss;
 pub(crate) use toggles::toggle_pin_start_tall;
 pub(crate) use toggles::toggle_preview_enabled;
 pub(super) use toggles::{

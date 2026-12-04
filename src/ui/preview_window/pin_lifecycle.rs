@@ -1132,6 +1132,55 @@ pub(super) fn pin_minimize_to() -> PinMinimizeTo {
         .unwrap_or(DEFAULT_PIN_MINIMIZE_TO)
 }
 
+/// How long the pointer has stood on one PDF, and whether it was pinned for it already.
+static AUTO_PIN_WATCH: std::sync::Mutex<Option<(PathBuf, std::time::Instant, bool)>> =
+    std::sync::Mutex::new(None);
+
+/// The pin a hovered PDF asks for by itself, once the pointer has stood on it for the configured delay.
+///
+/// **Only a PDF, and only where nothing is pinned**: every other kind of file waits for the pin key as
+/// it always did, and a pin that is up is never replaced. A hover that is still being loaded is waited
+/// for, and a PDF is asked for once per hover so that a pin the hand closed is not put straight back
+/// (see `Pdf → Auto-pin on Hover` in `config.ini`: `pdf_auto_pin_on_hover`, `pdf_auto_pin_delay_ms`).
+pub(super) fn pdf_auto_pin_request(
+    pin_is_up: bool,
+    current_show: &Option<PreviewMessage>,
+    pending: Option<&PendingLoad>,
+) -> Option<PreviewMessage> {
+    let (on, delay) = CONFIG
+        .lock()
+        .map(|config| (config.pdf_auto_pin_on_hover, config.pdf_auto_pin_delay_ms))
+        .unwrap_or((true, 600));
+    let path = current_show
+        .as_ref()
+        .and_then(show_path)
+        .cloned()
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
+        });
+    let mut watch = AUTO_PIN_WATCH.lock().ok()?;
+    let Some(path) = path.filter(|_| on && !pin_is_up) else {
+        *watch = None;
+        return None;
+    };
+    let now = std::time::Instant::now();
+    match watch.as_mut() {
+        Some((watched, since, asked)) if *watched == path => {
+            if *asked || pending.is_some() || since.elapsed().as_millis() < u128::from(delay) {
+                return None;
+            }
+            *asked = true;
+        }
+        _ => {
+            *watch = Some((path, now, false));
+            return None;
+        }
+    }
+    drop(watch);
+    pin_what_is_on_screen(current_show, pending)
+}
+
 /// Say on the run's trace that a press of the pin key came to this loop and pinned nothing, and why.
 ///
 /// **The two faults a pin key that does nothing can be are told apart here**: a press the loop never took

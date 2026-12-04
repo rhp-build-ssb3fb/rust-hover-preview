@@ -683,6 +683,13 @@ pub fn run_preview_window() {
                 }
             }
 
+            // A hovered PDF the pointer has stood on for the configured delay is pinned by itself, so its
+            // viewer opens without the pin key (see `pdf_auto_pin_request`).
+            if pin_request.is_none() && pin_enabled() {
+                pin_request =
+                    pdf_auto_pin_request(pinned(), session.current_show(), pending_load.as_ref());
+            }
+
             // **A press outside every window of ours puts it behind the window the press landed in**, which
             // is the ask the mouse hook makes and the whole of what `Always On Top` off means (see
             // `window_state::a_press_puts_us_behind`). The ask crosses because the window is the viewer's and

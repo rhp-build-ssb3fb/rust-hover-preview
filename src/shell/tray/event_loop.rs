@@ -32,12 +32,12 @@ use super::commands::{
     toggle_normalize_volume, toggle_pdf_auto_pin_on_hover, toggle_pdf_autofocus,
     toggle_pdf_full_mode, toggle_pin_always_on_top, toggle_pin_camera_follows, toggle_pin_enabled,
     toggle_pin_pause_audio, toggle_pin_pause_video, toggle_pin_playlist_always_open,
-    toggle_pin_shuffle, toggle_pin_update_enabled, toggle_pin_update_move_to_top,
-    toggle_pin_update_on_hover, toggle_preview_enabled, toggle_preview_type,
-    toggle_prioritize_keyboard, toggle_q_dir_previews, toggle_remember_audio_volume,
-    toggle_remember_video_volume, toggle_render_html, toggle_respect_away_timer,
-    toggle_run_as_administrator, toggle_silent_auto_update, toggle_startup,
-    toggle_text_dont_preview_secrets, toggle_text_show_extensionless,
+    toggle_pin_shuffle, toggle_pin_start_tall, toggle_pin_update_enabled,
+    toggle_pin_update_move_to_top, toggle_pin_update_on_hover, toggle_preview_enabled,
+    toggle_preview_type, toggle_prioritize_keyboard, toggle_q_dir_previews,
+    toggle_remember_audio_volume, toggle_remember_video_volume, toggle_render_html,
+    toggle_respect_away_timer, toggle_run_as_administrator, toggle_silent_auto_update,
+    toggle_startup, toggle_text_dont_preview_secrets, toggle_text_show_extensionless,
     toggle_trigger_key_affect_pin_mode, toggle_trigger_key_enabled, toggle_video_engine_fallback,
     toggle_video_hw_accel, toggle_video_subtitles, PinShuffle,
 };
@@ -321,6 +321,9 @@ unsafe extern "system" fn tray_window_proc(
                     }
                     ID_TRAY_PIN_ALWAYS_ON_TOP => {
                         toggle_pin_always_on_top();
+                    }
+                    ID_TRAY_PIN_START_TALL => {
+                        toggle_pin_start_tall();
                     }
                     ID_TRAY_PIN_UPDATE => {
                         toggle_pin_update_enabled();

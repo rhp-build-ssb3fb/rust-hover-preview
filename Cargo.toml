@@ -17,6 +17,9 @@ build = "build.rs"
 # Windows API bindings
 windows = { version = "0.58", features = [
     "Win32_Foundation",
+    # `GetUserDefaultUILanguage`, which is how a two-page spread learns the direction the system is
+    # read in when the order is left to it (see `config::pin_page_order`).
+    "Win32_Globalization",
     "Win32_UI_HiDpi",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",

@@ -289,7 +289,9 @@ impl Listing {
             Self::Everything
         } else if crate::app::seam::a_q_dir_is_previewed(frame) {
             Self::QDir
-        } else if crate::app::seam::an_other_manager_is_previewed(frame) {
+        } else if crate::app::seam::an_other_manager_is_previewed(frame)
+            || crate::shell::explorer_hook::other_manager::a_listed_manager_is_previewed(frame)
+        {
             Self::OtherManager
         } else {
             Self::Shell

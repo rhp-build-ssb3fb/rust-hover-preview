@@ -643,7 +643,7 @@ pub enum PageOrder {
 fn spread_pages(index: u32, page_count: u32, order: PageOrder) -> (Option<u32>, Option<u32>) {
     let last = page_count.saturating_sub(1);
 
-    let (left, right) = if index % 2 == 0 {
+    let (left, right) = if index.is_multiple_of(2) {
         (index.checked_sub(1), Some(index))
     } else {
         let next = index.checked_add(1).filter(|next| *next <= last);

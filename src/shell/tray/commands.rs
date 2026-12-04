@@ -49,6 +49,7 @@ pub(super) use setters::{
 };
 pub(crate) use toggles::toggle_pin_always_on_top;
 pub(crate) use toggles::toggle_pin_click_outside_dismiss;
+pub(crate) use toggles::toggle_pin_rtl_layout;
 pub(crate) use toggles::toggle_pin_start_tall;
 pub(crate) use toggles::toggle_pin_two_page_spread;
 pub(crate) use toggles::toggle_preview_enabled;

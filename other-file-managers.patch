@@ -465,7 +465,7 @@ diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/explo
  use shell_views::*;
 diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/key_input.rs rhp-arke/src/shell/key_input.rs
 --- rust-hover-preview/src/shell/key_input.rs	2026-12-04 14:12:00.811860241 +0200
-+++ rhp-arke/src/shell/key_input.rs	2026-12-04 16:28:49.446438914 +0200
++++ rhp-arke/src/shell/key_input.rs	2026-12-04 16:35:59.734246433 +0200
 @@ -858,7 +858,12 @@
              Presses::Once(&TOGGLE_PRESSES),
              vk,
@@ -476,7 +476,7 @@ diff -ruN '--exclude=target' '--exclude=.git' rust-hover-preview/src/shell/key_i
 +            // key pressed over one is read off the pointer as well. Only such a manager is added: an
 +            // Explorer window keeps the foreground's own answer, and nothing about it changes.
 +            || crate::shell::window_classes::the_foreground_is_explorer()
-+                || crate::shell::window_classes::an_other_manager_is_under_the_pointer,
++                || crate::shell::window_classes::an_other_manager_is_under_the_pointer(),
          ) {
              crate::app::seam::wake_preview_loop();
          }

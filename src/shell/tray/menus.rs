@@ -33,12 +33,13 @@ use super::ids::{
     ID_TRAY_PIN_MODE_AUDIO_END_OF_FILE_BASE, ID_TRAY_PIN_MODE_AUDIO_PLAYLIST_ALWAYS_OPEN,
     ID_TRAY_PIN_MODE_VIDEO_END_OF_FILE_BASE, ID_TRAY_PIN_PAGE_ORDER_AUTO,
     ID_TRAY_PIN_PAGE_ORDER_LTR, ID_TRAY_PIN_PAGE_ORDER_RTL, ID_TRAY_PIN_PAUSE_AUDIO,
-    ID_TRAY_PIN_PAUSE_VIDEO, ID_TRAY_PIN_RESTORE, ID_TRAY_PIN_SCALING_UNTIL_RESIZED,
-    ID_TRAY_PIN_SCALING_USE_SETTINGS, ID_TRAY_PIN_START_TALL, ID_TRAY_PIN_TWO_PAGE_SPREAD,
-    ID_TRAY_PIN_UPDATE, ID_TRAY_PIN_UPDATE_HOVER, ID_TRAY_PIN_UPDATE_TOP, ID_TRAY_POSITION_BEST,
-    ID_TRAY_POSITION_FOLLOW, ID_TRAY_PRIORITIZE_KEYBOARD, ID_TRAY_Q_DIR_PREVIEWS,
-    ID_TRAY_REHOVER_DELAY_BASE, ID_TRAY_REMEMBER_VIDEO_VOLUME, ID_TRAY_REMEMBER_VOLUME,
-    ID_TRAY_RENDER_HTML, ID_TRAY_RESET_LISTS, ID_TRAY_RESET_SETTINGS, ID_TRAY_RESPECT_AWAY_TIMER,
+    ID_TRAY_PIN_PAUSE_VIDEO, ID_TRAY_PIN_RESTORE, ID_TRAY_PIN_RTL_LAYOUT,
+    ID_TRAY_PIN_SCALING_UNTIL_RESIZED, ID_TRAY_PIN_SCALING_USE_SETTINGS, ID_TRAY_PIN_START_TALL,
+    ID_TRAY_PIN_TWO_PAGE_SPREAD, ID_TRAY_PIN_UPDATE, ID_TRAY_PIN_UPDATE_HOVER,
+    ID_TRAY_PIN_UPDATE_TOP, ID_TRAY_POSITION_BEST, ID_TRAY_POSITION_FOLLOW,
+    ID_TRAY_PRIORITIZE_KEYBOARD, ID_TRAY_Q_DIR_PREVIEWS, ID_TRAY_REHOVER_DELAY_BASE,
+    ID_TRAY_REMEMBER_VIDEO_VOLUME, ID_TRAY_REMEMBER_VOLUME, ID_TRAY_RENDER_HTML,
+    ID_TRAY_RESET_LISTS, ID_TRAY_RESET_SETTINGS, ID_TRAY_RESPECT_AWAY_TIMER,
     ID_TRAY_RUN_AS_ADMINISTRATOR, ID_TRAY_SCALE_BASE, ID_TRAY_SETTLING_DELAY_BASE,
     ID_TRAY_SILENT_AUTO_UPDATE, ID_TRAY_STARTUP, ID_TRAY_TEXT_DONT_PREVIEW_SECRETS,
     ID_TRAY_TEXT_SCALE_BASE, ID_TRAY_TEXT_SHOW_EXTENSIONLESS, ID_TRAY_THEME_CUSTOM_BASE,
@@ -222,6 +223,7 @@ pub(super) unsafe fn populate_context_menu(
     let pin_start_tall = snap.pin_start_tall;
     let pin_two_page_spread = snap.pin_two_page_spread;
     let pin_page_order = snap.pin_page_order.as_str();
+    let pin_rtl_layout = snap.pin_rtl_layout;
     let pin_key = snap.pin_key.as_str();
     let pin_minimize_to = snap.pin_minimize_to;
     let pin_scaling_mode = snap.pin_scaling_mode;
@@ -321,6 +323,21 @@ pub(super) unsafe fn populate_context_menu(
             },
         ID_TRAY_PIN_PAGE_ORDER_RTL as usize,
         w!("Spread Order: Right to Left"),
+    );
+
+    // And whether the pin's own chrome is laid out right to left: the caption's buttons against the
+    // left edge, the close button outermost there, and the name reading from them to the right (see
+    // `pin_rtl_layout`).
+    let _ = AppendMenuW(
+        pin_menu,
+        MF_STRING
+            | if pin_rtl_layout {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PIN_RTL_LAYOUT as usize,
+        w!("Right-to-Left Layout"),
     );
 
     // The `Update Preview` submenu: whether a pin that is up is shown the file the user picks

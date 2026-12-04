@@ -15,6 +15,19 @@ pub(crate) fn snapshot() -> config::AppConfig {
         .clone()
 }
 
+/// Whether a press anywhere outside the pin closes it, as the configuration has it (see
+/// `Pin Mode -> Click Outside Dismisses` and `pin_click_outside_dismiss`).
+///
+/// One field under the lock rather than a whole `snapshot()`: the pin's caption asks it on every
+/// paint, beside the same question for `Always On Top`, and a caption repaint is not a place to clone
+/// a configuration for a bool.
+pub(crate) fn pin_click_outside_dismiss() -> bool {
+    crate::CONFIG
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .pin_click_outside_dismiss
+}
+
 /// Mutate `CONFIG`, persist `config.ini`, bump cross-process config generation, and dispatch
 /// `PreviewMessage::ConfigChanged` (waking the viewer loop). Lock drops before seam notifications.
 pub(crate) fn commit_config<R>(mutate: impl FnOnce(&mut config::AppConfig) -> R) -> R {

@@ -42,4 +42,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "pc-$env:GITHUB_RUN_NUMBER" (Get-ChildItem target/release/*.exe | ForEach-Object { $_.FullName }) --title "player controls $env:GITHUB_RUN_NUMBER" --notes "branch player-controls: format, lint and the data-layer tests passed before this build"
+          $ver = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $exe = "rust-hover-preview-v$ver.exe"
+          Copy-Item target/release/rust-hover-preview.exe $exe
+          $tag = "v$ver"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) { $tag = "v$ver-run$env:GITHUB_RUN_NUMBER" }
+          gh release create $tag $exe --title "rust-hover-preview v$ver" --notes "Version $ver, built from branch player-controls. Format, lint and the data-layer tests passed before this build. Not tested at runtime on Windows."

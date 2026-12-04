@@ -2219,6 +2219,10 @@ pub(crate) enum TrayMessage {
     /// (see `PreviewMessage::PinChanged`), which is the whole of what makes the answer arrive once the
     /// file says what it says rather than once the ask was made.
     TogglePinAlwaysOnTop,
+    /// The pin's **Pin** button was pressed, and whether a press outside the pin closes it is turned
+    /// over. The same road as the always-on-top button above and for the same reason: the setting is
+    /// the tray's row with a file behind it, and the pin is told again by the flip's own message.
+    TogglePinClickOutsideDismiss,
     /// The preview shortcut was pressed over Explorer, and previews are switched off or on. It is
     /// counted by the low-level keyboard hook and was acted on by the preview loop only because that
     /// loop is where it happened to be drained; the switch is the tray's own, and the loop's business
@@ -2305,6 +2309,7 @@ impl SeamMessage {
     const PIN_COLD: u8 = 32;
     const CONFIG_CHANGED: u8 = 33;
     const CLOSE_PDF_PINS: u8 = 34;
+    const TOGGLE_PIN_CLICK_OUTSIDE_DISMISS: u8 = 35;
 
     /// A message tagged `tag` carrying `numbers` in that order, and no text yet.
     fn of(tag: u8, numbers: &[i64]) -> Self {
@@ -2499,6 +2504,9 @@ impl SeamMessage {
             TrayMessage::TogglePinAlwaysOnTop => {
                 Some(Self::of(Self::TOGGLE_PIN_ALWAYS_ON_TOP, &[]))
             }
+            TrayMessage::TogglePinClickOutsideDismiss => {
+                Some(Self::of(Self::TOGGLE_PIN_CLICK_OUTSIDE_DISMISS, &[]))
+            }
             TrayMessage::TogglePreviewEnabled => Some(Self::of(Self::TOGGLE_PREVIEW_ENABLED, &[])),
             TrayMessage::PinClick(line) => {
                 Self::of(Self::PIN_CLICK, &[]).with_text(line.encode_utf16())
@@ -2609,6 +2617,7 @@ impl SeamMessage {
     fn as_tray(self) -> Option<TrayMessage> {
         Some(match self.tag {
             Self::TOGGLE_PIN_ALWAYS_ON_TOP => TrayMessage::TogglePinAlwaysOnTop,
+            Self::TOGGLE_PIN_CLICK_OUTSIDE_DISMISS => TrayMessage::TogglePinClickOutsideDismiss,
             Self::TOGGLE_PREVIEW_ENABLED => TrayMessage::TogglePreviewEnabled,
             Self::PIN_CLICK => TrayMessage::PinClick(self.line()),
             Self::VIEWER_DETACHED => TrayMessage::ViewerDetached(self.numbers[0] as u32),
@@ -3955,6 +3964,7 @@ mod tests {
     fn every_tray_message_survives_a_slot() {
         for message in [
             TrayMessage::TogglePinAlwaysOnTop,
+            TrayMessage::TogglePinClickOutsideDismiss,
             TrayMessage::TogglePreviewEnabled,
             TrayMessage::PinClick("pin: the press named no file".to_owned()),
             TrayMessage::ViewerDetached(4242),

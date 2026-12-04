@@ -4410,6 +4410,20 @@ pub fn run_preview_window() {
                                 show_placement = Some(placement);
                                 show_bypass_placement =
                                     bypass_placement && !placement.at_the_pointer_corner;
+                                note_preview_box(
+                                    &path
+                                        .file_name()
+                                        .map(|name| name.to_string_lossy().into_owned())
+                                        .unwrap_or_default(),
+                                    placement.orig_dims,
+                                    (bounds.width(), bounds.height()),
+                                    (
+                                        layout.preview_w,
+                                        layout.preview_h,
+                                        layout.pos_x,
+                                        layout.pos_y,
+                                    ),
+                                );
                                 // The wait for this hover is the spinner's own box at
                                 // the pointer, whatever the preview's own place came
                                 // out at (see `waiting_placement`).
@@ -5925,5 +5939,41 @@ mod config_reload_tests {
         assert!(!reloaded.pin_always_on_top);
         assert!(!reloaded.pdf_full_mode);
         assert_eq!(reloaded.preview_scale, PreviewScale::Percent(50));
+    }
+}
+
+/// A line in `%TEMP%\rhp-preview-box.log` for every box a hovered file was given, with the room it was
+/// fitted into: the one fact that says whether a small preview is the box's own size or the room it was
+/// given, which is what a report of "it opens small" cannot tell apart from outside.
+///
+/// The same line twice in a row is written once — a hover is laid out on every tick — and the file stops
+/// growing at 256 KB. Never fails, and never changes what a hover does.
+fn note_preview_box(name: &str, dims: (u32, u32), room: (i32, i32), boxed: (u32, u32, i32, i32)) {
+    use std::io::Write;
+    use std::sync::Mutex;
+    static LAST: Mutex<String> = Mutex::new(String::new());
+    let line = format!(
+        "{name} dims={}x{} room={}x{} box={}x{} at={},{}",
+        dims.0, dims.1, room.0, room.1, boxed.0, boxed.1, boxed.2, boxed.3
+    );
+    if let Ok(mut last) = LAST.lock() {
+        if *last == line {
+            return;
+        }
+        *last = line.clone();
+    }
+    let path = std::env::temp_dir().join("rhp-preview-box.log");
+    if std::fs::metadata(&path)
+        .map(|m| m.len() > 256 * 1024)
+        .unwrap_or(false)
+    {
+        return;
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let _ = writeln!(file, "{line}");
     }
 }

@@ -227,6 +227,14 @@ pub fn pin_press_was_not_a_pick(window: isize) {
 /// `AvoidRegion`). A hover the hook could not measure a region for comes as `None` and
 /// is placed by its position mode alone.
 pub fn show_preview(path: &Path, x: i32, y: i32, avoid: Option<((i32, i32, i32, i32), bool)>) {
+    // **`Enable Preview` off raises nothing, and this is one of the doors every hover comes
+    // through.** The Explorer listing, a row read through UI Automation in a manager that draws its
+    // own list, and the generic fallback all end at these two functions, so the switch is read here
+    // as well as in the hook's own tick: a hover already in flight when it was turned, a probe
+    // answering late or a replay of either, is held back by the same answer.
+    if !crate::config::snapshot().preview_enabled {
+        return;
+    }
     // A pinned preview is the whole of what this app is showing: a hover raised while one
     // is up would be a second thing on screen, and the pin exists to stop exactly that
     // (see `PIN_ACTIVE`).
@@ -262,6 +270,14 @@ pub fn show_preview_keyboard(
     avoid: Option<ScreenRegion>,
     draws_columns: bool,
 ) {
+    // **`Enable Preview` off raises nothing, and this is one of the doors every hover comes
+    // through.** The Explorer listing, a row read through UI Automation in a manager that draws its
+    // own list, and the generic fallback all end at these two functions, so the switch is read here
+    // as well as in the hook's own tick: a hover already in flight when it was turned, a probe
+    // answering late or a replay of either, is held back by the same answer.
+    if !crate::config::snapshot().preview_enabled {
+        return;
+    }
     // A keyboard hover is a hover like any other, and a pinned preview is what is on
     // screen instead of one.
     if pinned() {

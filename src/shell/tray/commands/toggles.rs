@@ -499,6 +499,19 @@ pub fn toggle_pin_two_page_spread() {
     });
 }
 
+/// Whether a pin's chrome is laid out right to left: the caption's buttons against the left edge, the
+/// close button outermost there, the **Read only** pill beside them and the name reading from them to
+/// the window's right edge (see `pin_rtl_layout` and `pin_chrome::caption`).
+///
+/// A pin that is up repaints its caption on the next frame, and the caption's own cache carries the
+/// layout in its key, so turning it over is the strip redrawn rather than a setting that waits for
+/// the next window.
+pub fn toggle_pin_rtl_layout() {
+    commit_config(|config| {
+        config.pin_rtl_layout = !config.pin_rtl_layout;
+    });
+}
+
 /// Whether a preview is made where a **browse dialog** is showing is a setting rather than a view of
 /// one, and it is read by the Explorer hook on its next tick like the pick switches above (see
 /// `browse_dialog_preview_enabled`).

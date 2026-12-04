@@ -24,8 +24,8 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{HWND, POINT, RECT};
 use windows::Win32::Graphics::Gdi::ScreenToClient;
 use windows::Win32::UI::WindowsAndMessaging::{
-    ChildWindowFromPointEx, FindWindowExW, GetAncestor, GetClassNameW, GetDlgItem,
-    GetCursorPos, GetForegroundWindow, GetWindow, GetWindowRect, IsWindowVisible, WindowFromPoint,
+    ChildWindowFromPointEx, FindWindowExW, GetAncestor, GetClassNameW, GetCursorPos, GetDlgItem,
+    GetForegroundWindow, GetWindow, GetWindowRect, IsWindowVisible, WindowFromPoint,
     CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, GA_ROOT, GW_HWNDNEXT,
 };
 

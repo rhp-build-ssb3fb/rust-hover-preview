@@ -656,10 +656,10 @@ fn spread_pages(index: u32, page_count: u32, order: PageOrder) -> (Option<u32>, 
     }
 }
 
-/// The width of the space a spread leaves between its two pages, in the box it is drawn in.
-fn spread_gutter(max_width: u32) -> u32 {
-    ((max_width as f32 * 0.015).round() as u32).clamp(4, 32)
-}
+/// The room a spread leaves between its two pages, which is also the room the box a spread is
+/// measured in is asked for beyond twice a page's width: the layout and the drawing have to agree on
+/// it, so it is one number rather than a share of a box only one of them knows.
+pub const SPREAD_GUTTER_PIXELS: u32 = 16;
 
 /// One scale for every page of a spread, so the pages stand the same height and the pair fits the
 /// box: the smaller of what the half-width allows a page and what the height allows it.
@@ -724,7 +724,7 @@ pub fn render_book_spread(
     }
 
     let both = left.is_some() && right.is_some();
-    let gutter = if both { spread_gutter(max_width) } else { 0 };
+    let gutter = if both { SPREAD_GUTTER_PIXELS } else { 0 };
     let half_width = if both {
         max_width.saturating_sub(gutter) / 2
     } else {

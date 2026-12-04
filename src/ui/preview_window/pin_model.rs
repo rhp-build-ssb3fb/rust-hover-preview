@@ -365,7 +365,54 @@ pub(super) fn pinned_media_box(
         scale,
     );
 
+    // **A tall start is the size a pin is born at, not a size it is kept at.** A window a hand has
+    // dragged, a window restored, a window that walked to another file: none of them is a window
+    // being born, and none of them comes through the share this reads (see `pin_start_tall`).
+    let (width, height) = if crate::config::snapshot().pin_start_tall {
+        tall_start_size(orig_dims, (room_width, room_height), (width, height))
+    } else {
+        (width, height)
+    };
+
     (width as i32, height as i32)
+}
+
+/// The size a pin opens at when the tall start is asked for: the file's own shape grown until its
+/// height is most of the room, or as far as the room's own width allows.
+///
+/// It only ever grows. A file already taller than the share, and one whose fitted size cannot be
+/// measured, are answered with the size they came in with, so the option can never make a pin
+/// smaller than the size its kind's share would have given it.
+pub(super) fn tall_start_size(
+    orig_dims: (u32, u32),
+    room: (i32, i32),
+    fitted: (u32, u32),
+) -> (u32, u32) {
+    /// How much of the room's height a tall start asks for. A little less than the whole of it, so
+    /// that the window still reads as a window standing in the room rather than as one maximized.
+    const TALL_START_SHARE: f32 = 0.9;
+
+    if orig_dims.0 == 0 || orig_dims.1 == 0 || fitted.0 == 0 || fitted.1 == 0 {
+        return fitted;
+    }
+
+    let target_height = (room.1 as f32 * TALL_START_SHARE).max(1.0);
+    if fitted.1 as f32 >= target_height {
+        return fitted;
+    }
+
+    let grow = target_height / fitted.1 as f32;
+    let mut width = (fitted.0 as f32 * grow).round().max(1.0);
+    let mut height = target_height.round().max(1.0);
+
+    let room_width = (room.0 as f32).max(1.0);
+    if width > room_width {
+        let shrink = room_width / width;
+        width = room_width;
+        height = (height * shrink).round().max(1.0);
+    }
+
+    (width as u32, height as u32)
 }
 
 /// What a kind of preview is composited over, which is a question a hover and a pinned window

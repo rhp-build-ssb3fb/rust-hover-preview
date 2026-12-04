@@ -89,7 +89,8 @@ pub(super) fn listed_manager_exes() -> Vec<String> {
 pub(super) fn a_listed_manager_is_previewed(frame: HWND) -> bool {
     use std::sync::Mutex;
     use std::time::{Duration, Instant};
-    static MEMO: Mutex<Option<std::collections::HashMap<isize, (bool, Instant)>>> = Mutex::new(None);
+    static MEMO: Mutex<Option<std::collections::HashMap<isize, (bool, Instant)>>> =
+        Mutex::new(None);
 
     let exes = listed_manager_exes();
     if exes.is_empty() || frame.is_invalid() {
@@ -124,7 +125,8 @@ pub(super) fn a_listed_manager_is_previewed(frame: HWND) -> bool {
 fn the_image_name_of(frame: HWND) -> Option<String> {
     use windows::Win32::Foundation::CloseHandle;
     use windows::Win32::System::Threading::{
-        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
 
@@ -193,7 +195,9 @@ fn read_folder(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
     other_log(&format!(
         "folder of frame {:?} -> {}",
         frame.0,
-        answer.as_deref().map_or_else(|| "none".to_string(), |p| p.display().to_string())
+        answer
+            .as_deref()
+            .map_or_else(|| "none".to_string(), |p| p.display().to_string())
     ));
     answer
 }
@@ -244,7 +248,10 @@ fn folder_from_fields(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
                 continue;
             };
             let texts = [element_value(&element), element_name(&element)];
-            other_log(&format!("edit field: value={:?} name={:?}", texts[0], texts[1]));
+            other_log(&format!(
+                "edit field: value={:?} name={:?}",
+                texts[0], texts[1]
+            ));
             if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
                 return Some(path);
             }
@@ -290,7 +297,9 @@ fn folder_from_crumbs(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
     crumbs.sort();
     let mut rows: Vec<(i32, Vec<&str>)> = Vec::new();
     for (top, _, name) in &crumbs {
-        let same_row = rows.last().is_some_and(|(row_top, _)| (*top - *row_top).abs() <= 8);
+        let same_row = rows
+            .last()
+            .is_some_and(|(row_top, _)| (*top - *row_top).abs() <= 8);
         if same_row {
             if let Some((_, names)) = rows.last_mut() {
                 names.push(name.as_str());
@@ -302,8 +311,7 @@ fn folder_from_crumbs(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
     for (top, names) in &rows {
         other_log(&format!("link row at y={top}: {names:?}"));
     }
-    rows.iter()
-        .find_map(|(_, names)| folder_from_crumb_names(names))
+    rows.iter().find_map(|(_, names)| folder_from_crumb_names(names))
 }
 
 /// The folder a row of crumb names stands for, where one of the leading names is a drive.
@@ -334,9 +342,7 @@ fn drive_of(name: &str) -> Option<String> {
     }
     let open = name.rfind('(')?;
     let inside = name.get(open + 1..)?.strip_suffix(')')?;
-    (inside.chars().count() == 2)
-        .then(|| letter_of(inside))
-        .flatten()
+    (inside.chars().count() == 2).then(|| letter_of(inside)).flatten()
 }
 
 /// The names a row's accessible name may stand for: the name up to each `, ` in it, shortest first,
@@ -382,10 +388,7 @@ pub(super) fn item_path(
         "row {:?} in {} -> {}",
         name,
         folder.display(),
-        answer.as_deref().map_or_else(
-            || "no previewable file".to_string(),
-            |p| p.display().to_string()
-        )
+        answer.as_deref().map_or_else(|| "no previewable file".to_string(), |p| p.display().to_string())
     ));
     note_pin_click!(
         "other manager item  {}  in {}  -> {}",

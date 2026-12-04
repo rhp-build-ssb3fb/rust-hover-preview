@@ -404,7 +404,7 @@ pub(crate) fn any_manager_class_matches(window: HWND) -> bool {
     }
 
     // Safety: asks the desktop for the parent of a handle it gave out; dereferences nothing.
-    let parent = unsafe { GetParent(window) };
+    let parent = unsafe { GetParent(window) }.unwrap_or_default();
     !parent.is_invalid() && class_is_one_of(parent, LIST_CONTROL_CLASSES)
 }
 

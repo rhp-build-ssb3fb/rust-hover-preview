@@ -55,6 +55,25 @@ pub(super) fn load_media(
     // The probe below answers that from the file's own entry, so it is not asked twice: the
     // loader is the fourth thing to ask this file what it is in one hover, and each of them
     // was reading the entry for itself (see `HoverFacts`).
+    // **A folder is the page of what it holds, and it is answered before the file's kind is asked.**
+    // A directory has no extension to be named by and no bytes to read, so the one question that
+    // answers it is whether it is one. What the page is drawn from is the folder's own listing, held
+    // under the folder's key in the cache an archive's table lives in — which is what lets the measure
+    // pass that follows this load, and the next hover on the same folder, cost a lookup rather than a
+    // second read of the directory (see `readers::folder_listing` and `archive_preview`).
+    if path.is_dir() {
+        crate::readers::folder_listing::remember(path);
+        return load_archive_preview(
+            path,
+            max_width,
+            max_height,
+            dpi,
+            current_archive_options(),
+            MediaType::Folder,
+            &cancel,
+        );
+    }
+
     let hover = HoverFacts::read(path);
 
     if hover.probe.needs_download() {

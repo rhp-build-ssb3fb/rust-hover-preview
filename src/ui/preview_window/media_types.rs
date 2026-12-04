@@ -83,6 +83,15 @@ pub(super) enum MediaType {
     Pdf,
     Text,
     Archive,
+    /// A folder, drawn as the page of what it holds: the same rows, the same size column and the same
+    /// header an archive's page carries, painted from the folder's own directory listing rather than
+    /// from a table inside a file (see `readers::folder_listing` and `archive_preview`).
+    ///
+    /// It is a kind of its own rather than an archive with no file behind it because the two are
+    /// different questions to the rest of the app: an archive's listing is a table read out of a
+    /// format, and a folder's is the file system's own answer, which is also the one thing that can
+    /// change under a page that is already on screen.
+    Folder,
     /// An archive an installed PeaZip listed for this app — a cabinet file, an iso, a disk image,
     /// a Linux package, a single-stream `.gz` or `.zst` — drawn as the same page an archive this
     /// app read itself is drawn as, because that is what it is: a list of what the file holds,
@@ -187,6 +196,10 @@ impl MediaType {
             Self::Text => Some(PreviewType::Text),
             Self::Pdf => Some(PreviewType::Ebook),
             Self::Archive => Some(PreviewType::Archives),
+            // A folder is behind no gate of its own yet, and it is behind no other kind's either: the
+            // switch a user throws over archives is a statement about files this app reads a table
+            // out of, and a folder is not one of them.
+            Self::Folder => None,
             // And an archive an engine listed: the page is an archive's page in every way that
             // matters — a frame of this app's own, painted from a listing — and the switch over
             // it is the archive switch, because what a user turns off is archives.
@@ -297,7 +310,7 @@ impl MediaType {
     pub(super) fn is_painted(&self) -> bool {
         matches!(
             self,
-            Self::Text | Self::Archive | Self::Peazip | Self::Audio
+            Self::Text | Self::Archive | Self::Folder | Self::Peazip | Self::Audio
         )
     }
 

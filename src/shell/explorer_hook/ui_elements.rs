@@ -103,9 +103,9 @@ pub(super) fn uia_item_from_point(
         return row_at_in_list(resolver, list, point).map(|row| row.item());
     }
 
-    let other_manager = crate::app::seam::an_other_manager_is_previewed(
-        crate::shell::window_classes::the_window_under_the_point(point),
-    );
+    let under_the_point = crate::shell::window_classes::the_window_under_the_point(point);
+    let other_manager = crate::app::seam::an_other_manager_is_previewed(under_the_point)
+        || crate::app::seam::an_any_manager_is_previewed(under_the_point);
     let automation = resolver.automation.as_ref()?;
     let cache = resolver.cache.as_ref()?;
     note_probe(&PROBE_ITEM_WALKS);

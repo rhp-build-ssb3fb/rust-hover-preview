@@ -282,7 +282,7 @@ impl Listing {
     /// somebody else's program. Each of the settings is read beside its own class (see
     /// `app::seam::a_listing_is_previewed`), so a switch turned off leaves the frame the window it was
     /// before the kind was one.
-    pub(super) fn of(frame: HWND, _drawn_in: HWND) -> Self {
+    pub(super) fn of(frame: HWND, drawn_in: HWND) -> Self {
         if crate::app::seam::a_dialog_is_previewed(frame) {
             Self::Dialog
         } else if crate::app::seam::an_everything_is_previewed(frame) {
@@ -291,6 +291,7 @@ impl Listing {
             Self::QDir
         } else if crate::app::seam::an_other_manager_is_previewed(frame)
             || crate::shell::explorer_hook::other_manager::a_listed_manager_is_previewed(frame)
+            || crate::app::seam::an_any_manager_is_previewed(drawn_in)
         {
             Self::OtherManager
         } else {

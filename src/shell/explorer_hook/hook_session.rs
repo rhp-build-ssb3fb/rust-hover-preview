@@ -75,6 +75,7 @@ fn publish_listing_switches(c: &AppConfig) {
     crate::app::seam::publish_browse_dialog_previews(c.browse_dialog_preview_enabled);
     crate::app::seam::publish_everything_previews(c.everything_previews);
     crate::app::seam::publish_q_dir_previews(c.q_dir_previews);
+    crate::app::seam::publish_any_manager_previews(c.any_manager_on_hover);
 }
 
 /// Cache enabled usable custom presets paired with whether their `.exe` resolves on disk,

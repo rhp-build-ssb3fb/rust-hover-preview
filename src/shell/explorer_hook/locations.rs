@@ -372,6 +372,17 @@ pub(super) fn anchored_view_context(
         });
     }
 
+    // **Another manager's place is its frame and the folder its window shows**, as a pane's is: a frame
+    // registers no Shell view, and a folder that changes is a place that changed.
+    if window.is(Listing::OtherManager) {
+        return Some(ActiveShellViewContext {
+            shell_view_hwnd: window.frame,
+            location_url: None,
+            folder_path: other_manager_folder(resolver, window.frame)
+                .map(|folder| folder.to_string_lossy().to_string()),
+        });
+    }
+
     let remembered = resolver.remembered_view(window.frame);
     let registrations = shell_window_count(resolver);
 

@@ -1024,6 +1024,12 @@ pub const DEFAULT_PIN_DOUBLE_CLICK_RESET_SIZE: bool = true;
 /// pin opens the way it always did (see `pinned_media_box`).
 pub const DEFAULT_PIN_START_TALL: bool = false;
 
+/// Whether a pinned window goes away when the user clicks anywhere outside it: on, a pin is a
+/// look rather than a window the user keeps — the first press that is not on the pin itself puts
+/// it down, which is the choice the caption's pin button turns over (see
+/// `pin_click_outside_dismiss` and `pin_watch`). Off, a pin stays until it is closed.
+pub const DEFAULT_PIN_CLICK_OUTSIDE_DISMISS: bool = false;
+
 /// Whether a pin collapsed into its bubble holds the video it is playing where it is, which it
 /// does unless the configuration says otherwise: a bubble is a pin put away, and a film playing
 /// on behind one is heard from a window nobody can see. What is held is put back by the pin

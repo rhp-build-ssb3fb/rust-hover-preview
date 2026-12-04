@@ -188,6 +188,11 @@ impl AppConfig {
         );
         ini.set(
             CONFIG_SECTION,
+            "pin_click_outside_dismiss",
+            Some(self.pin_click_outside_dismiss.to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
             "pin_pause_video",
             Some(self.pin_pause_video.to_string()),
         );
@@ -867,6 +872,10 @@ impl AppConfig {
         // And whether a pin opens tall rather than at the size its kind's share gives it.
         if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pin_start_tall") {
             self.pin_start_tall = value;
+        }
+        // And whether a pin is put down by a press anywhere outside it rather than kept.
+        if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pin_click_outside_dismiss") {
+            self.pin_click_outside_dismiss = value;
         }
         // Whether a pin collapsed into its bubble holds what is playing where it is, asked of
         // a video and a sound apart — the two switches of the kind's own `Pause on Minimize`.

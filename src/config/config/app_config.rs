@@ -33,7 +33,8 @@ use super::setting_types::{
     DEFAULT_DESIGN_BACKGROUND, DEFAULT_DESIGN_SCALE, DEFAULT_DOCUMENT_SCALE, DEFAULT_EBOOK_SCALE,
     DEFAULT_FOLLOW_CURSOR, DEFAULT_FONT_BACKGROUND, DEFAULT_FONT_SCALE, DEFAULT_HTML_BACKGROUND,
     DEFAULT_IMAGE_BACKGROUND, DEFAULT_MODEL_SCALE, DEFAULT_PIN_ALWAYS_ON_TOP,
-    DEFAULT_PIN_DOUBLE_CLICK_CENTER, DEFAULT_PIN_DOUBLE_CLICK_RESET_SIZE, DEFAULT_PIN_MINIMIZE_TO,
+    DEFAULT_PIN_CLICK_OUTSIDE_DISMISS, DEFAULT_PIN_DOUBLE_CLICK_CENTER,
+    DEFAULT_PIN_DOUBLE_CLICK_RESET_SIZE, DEFAULT_PIN_MINIMIZE_TO,
     DEFAULT_PIN_MODE_AUDIO_CAMERA_FOLLOWS, DEFAULT_PIN_MODE_AUDIO_END_OF_FILE,
     DEFAULT_PIN_MODE_AUDIO_PLAYLIST_ALWAYS_OPEN, DEFAULT_PIN_MODE_AUDIO_SEEK,
     DEFAULT_PIN_MODE_AUDIO_SHUFFLE, DEFAULT_PIN_MODE_IMAGE_SHUFFLE,
@@ -168,6 +169,10 @@ pub struct AppConfig {
     /// size worth reading. It is the size a pin is *born* at; a hand that drags the window keeps
     /// the size it chose (see `pinned_media_box` and `pin_start_tall` in the `Pin Mode` submenu).
     pub pin_start_tall: bool,
+    /// Whether a pin goes away when the user clicks anywhere outside it, which is the choice the
+    /// caption's pin button turns over: a pin kept until it is closed, or one that is a look and is
+    /// put down by the first press that is not on it (see `pin_click_outside_dismiss`).
+    pub pin_click_outside_dismiss: bool,
     /// Whether a pin collapsed into its bubble holds the video it is playing where it is:
     /// on, a film is paused the moment the window becomes a bubble and started again at the
     /// second it was stopped at when the pin comes back up, and off, it plays on behind the
@@ -912,6 +917,7 @@ impl Default for AppConfig {
             pdf_auto_pin_delay_ms: super::defaults::DEFAULT_PDF_AUTO_PIN_DELAY_MS,
             pin_double_click_reset_size: DEFAULT_PIN_DOUBLE_CLICK_RESET_SIZE,
             pin_start_tall: DEFAULT_PIN_START_TALL,
+            pin_click_outside_dismiss: DEFAULT_PIN_CLICK_OUTSIDE_DISMISS,
             pin_pause_video: DEFAULT_PIN_PAUSE_VIDEO,
             pin_pause_audio: DEFAULT_PIN_PAUSE_AUDIO,
             pin_update_enabled: DEFAULT_PIN_UPDATE_ENABLED,

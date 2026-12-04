@@ -120,7 +120,7 @@ pub(super) fn a_listed_manager_is_previewed(frame: HWND) -> bool {
     answer
 }
 
-/// The file name of the program behind a window, or `None` where the desktop will not say — a process
+/// The file name of the program behind a window, or `None` where the desktop will not say â a process
 /// this app may not ask about, or one already gone.
 fn the_image_name_of(frame: HWND) -> Option<String> {
     use windows::Win32::Foundation::CloseHandle;
@@ -311,13 +311,14 @@ fn folder_from_crumbs(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
     for (top, names) in &rows {
         other_log(&format!("link row at y={top}: {names:?}"));
     }
-    rows.iter().find_map(|(_, names)| folder_from_crumb_names(names))
+    rows.iter()
+        .find_map(|(_, names)| folder_from_crumb_names(names))
 }
 
 /// The folder a row of crumb names stands for, where one of the leading names is a drive.
 ///
 /// A crumb row may start with places that are not on the path (`This PC`, `Home`), so the path is
-/// started at the first name that reads as a drive — `C:`, `C:\` or `Local Disk (C:)` — and every
+/// started at the first name that reads as a drive â `C:`, `C:\` or `Local Disk (C:)` â and every
 /// name after it is a folder. The result is only an answer where it is a folder that is there.
 pub(super) fn folder_from_crumb_names(names: &[&str]) -> Option<PathBuf> {
     let start = names.iter().position(|name| drive_of(name).is_some())?;

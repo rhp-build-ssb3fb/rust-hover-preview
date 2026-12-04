@@ -287,6 +287,12 @@ pub(super) fn item_file_path(
         return q_dir::item_path(resolver, window, item);
     }
 
+    // **Another file manager answers from its row's name and the folder its window shows**, because no
+    // Shell view holds its items either (see `other_manager::item_path`).
+    if window.is(Listing::OtherManager) {
+        return other_manager::item_path(resolver, window, item);
+    }
+
     // **An Everything row answers before the position is asked for too, because the position is not a
     // view's.** The list belongs to Everything rather than to the Shell, so no Shell view holds the item
     // at that index; what the row draws is the file's path, and that is what turns it into a file (see
@@ -557,7 +563,9 @@ pub(super) fn get_file_under_cursor(
     // box the same way.
     if window
         .as_ref()
-        .is_some_and(|window| window.is(Listing::Everything) || window.is(Listing::QDir))
+        .is_some_and(|window| window.is(Listing::Everything)
+                || window.is(Listing::QDir)
+                || window.is(Listing::OtherManager))
     {
         let look = resolve_file_under_cursor(resolver, point, window.as_ref());
         resolver.remember_probe(point, look.path.clone());

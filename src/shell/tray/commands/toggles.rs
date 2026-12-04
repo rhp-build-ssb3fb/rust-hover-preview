@@ -515,6 +515,22 @@ pub(in super::super) fn toggle_q_dir_previews() {
     refresh_preview();
 }
 
+/// Whether a hover is read through UI Automation in **a file manager this app does not name** is a setting
+/// rather than a view of one, and it is read by the Explorer hook on its next tick (see
+/// `any_manager_on_hover`).
+///
+/// What it also does is tell the run's published fact, because the hook's item resolution may take no lock
+/// and answers on it before any tick has been read (see `app::seam::ANY_MANAGER_PREVIEWS`).
+pub(in super::super) fn toggle_any_manager_on_hover() {
+    let enabled = commit_config(|config| {
+        config.any_manager_on_hover = !config.any_manager_on_hover;
+        config.any_manager_on_hover
+    });
+
+    crate::app::seam::publish_any_manager_previews(enabled);
+    refresh_preview();
+}
+
 /// Whether a pin that is up is shown the file the user picks next is a setting rather than a
 /// view of one, and it is the one switch here that changes nothing that is already on screen:
 /// the pin keeps the file it is showing until the user picks another, and what the switch says

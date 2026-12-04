@@ -957,6 +957,65 @@ pub(crate) fn draw_pin_top(
     }
 }
 
+/// A pushpin, slanting: the head, the collar and the needle.
+///
+/// **The two marks beside each other are two different things and are drawn apart.** `draw_pin_top`
+/// is an arrow pinned to a ceiling — the window kept above every other window — and this is the
+/// pushpin a hand presses into the page: the pin that holds a preview where it stands until it is
+/// pressed again (see `CaptionButton::Pin` and `config::pin_click_outside_dismiss`). A strip that
+/// carried the same mark twice would say one thing twice.
+pub(crate) fn draw_pushpin(
+    buffer: &mut [u8],
+    width: i32,
+    center_x: i32,
+    center_y: i32,
+    span: i32,
+    thickness: f32,
+    color: [u8; 3],
+) {
+    let edge = thickness.round().max(1.0);
+    let thick = edge as i32;
+    let half = (span / 2).max(1);
+
+    // The head: a square standing at the top right of the mark, half the mark wide, so the needle has
+    // the room below it to be a needle.
+    let head_span = half.max(thick + 1);
+    let head = RECT {
+        left: center_x + half - head_span,
+        top: center_y - half,
+        right: center_x + half + 1,
+        bottom: center_y - half + head_span + 1,
+    };
+    fill_box(buffer, width, head, color, 1.0);
+
+    // The collar under the head, a needle's width wider than the needle on each side.
+    let collar = RECT {
+        left: head.left - thick,
+        top: head.bottom,
+        right: head.right + thick,
+        bottom: (head.bottom + thick).min(center_y + half + 1),
+    };
+    fill_box(buffer, width, collar, color, 1.0);
+
+    // The needle: from the collar's middle down to the mark's own bottom left corner, the slant that
+    // says a hand put it in at an angle rather than the arrow's straight stem.
+    stroke_segment(
+        buffer,
+        width,
+        (
+            ((collar.left + collar.right) / 2) as f32 + 0.5,
+            collar.bottom as f32 + 0.5,
+        ),
+        (
+            (center_x - half) as f32 + 0.5,
+            (center_y + half) as f32 + 0.5,
+        ),
+        edge,
+        color,
+        1.0,
+    );
+}
+
 /// A list of rows above a chevron pointing down: the file handed to a program named out loud.
 ///
 /// It is not the hand-off mark beside it with a mark added, and the difference is the whole of

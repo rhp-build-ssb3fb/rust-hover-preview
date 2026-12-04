@@ -31,3 +31,4 @@ jobs:
           gh release create "build-$env:GITHUB_RUN_NUMBER" (Get-ChildItem target/release/*.exe | ForEach-Object { $_.FullName }) --title "build $env:GITHUB_RUN_NUMBER" --notes "untested build with other file manager support"
 # rebuild trigger 2026-12-04: ship other-manager debug logging
 # rebuild trigger 2026-12-04 b: preview shortcut over an other manager
+# rebuild trigger 2026-12-04 c: preview shortcut over an other manager (fix)

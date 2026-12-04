@@ -463,6 +463,21 @@ pub fn toggle_pin_always_on_top() {
     );
 }
 
+/// Whether a press anywhere outside the pin closes it, turned over from the pin's own caption (see
+/// `pin_click_outside_dismiss`).
+///
+/// The choice is the user's and is kept, which is the whole of what the option is: the next pin comes
+/// up the way this one was left. `PinChanged` is what repaints the button that asked, so the mark says
+/// the state the file now holds rather than the one it was drawn from.
+pub fn toggle_pin_click_outside_dismiss() {
+    publish_config_change(
+        |config| {
+            config.pin_click_outside_dismiss = !config.pin_click_outside_dismiss;
+        },
+        &[PreviewMessage::PinChanged],
+    );
+}
+
 /// Whether a pin opens tall: the file's own shape grown to most of the room's height rather than
 /// the size its kind's share gives it (see `pin_start_tall` and `pinned_media_box`).
 ///

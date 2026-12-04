@@ -217,6 +217,7 @@ pub(super) unsafe fn populate_context_menu(
     // `key_input`).
     let pin_enabled = snap.pin_enabled;
     let pin_always_on_top = snap.pin_always_on_top;
+    let pin_start_tall = snap.pin_start_tall;
     let pin_key = snap.pin_key.as_str();
     let pin_minimize_to = snap.pin_minimize_to;
     let pin_scaling_mode = snap.pin_scaling_mode;
@@ -253,6 +254,21 @@ pub(super) unsafe fn populate_context_menu(
             },
         ID_TRAY_PIN_ALWAYS_ON_TOP as usize,
         w!("Always on Top"),
+    );
+
+    // And whether a pin opens tall: the file's own shape grown to most of the room rather than
+    // the size its kind's share gives it, which is the size a window is *born* at (see
+    // `pin_start_tall`).
+    let _ = AppendMenuW(
+        pin_menu,
+        MF_STRING
+            | if pin_start_tall {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PIN_START_TALL as usize,
+        w!("Start Tall"),
     );
 
     // The `Update Preview` submenu: whether a pin that is up is shown the file the user picks

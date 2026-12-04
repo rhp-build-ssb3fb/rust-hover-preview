@@ -254,6 +254,7 @@ define_tray_ids! {
     ID_TRAY_BROWSE_DIALOG_PREVIEW_ENABLED : 1,
     ID_TRAY_EVERYTHING_PREVIEWS : 1,
     ID_TRAY_Q_DIR_PREVIEWS : 1,
+    ID_TRAY_ANY_MANAGER_ON_HOVER : 1,
 
     // Preview type gates
     ID_TRAY_TYPE_IMAGES : 1,

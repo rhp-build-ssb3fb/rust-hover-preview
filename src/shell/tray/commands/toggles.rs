@@ -463,6 +463,17 @@ pub fn toggle_pin_always_on_top() {
     );
 }
 
+/// Whether a pin opens tall: the file's own shape grown to most of the room's height rather than
+/// the size its kind's share gives it (see `pin_start_tall` and `pinned_media_box`).
+///
+/// It is the size a window is *born* at, so a pin that is already up is not resized by turning it
+/// over: the next pin, and the next file a pin is born with, opens tall.
+pub fn toggle_pin_start_tall() {
+    commit_config(|config| {
+        config.pin_start_tall = !config.pin_start_tall;
+    });
+}
+
 /// Whether a preview is made where a **browse dialog** is showing is a setting rather than a view of
 /// one, and it is read by the Explorer hook on its next tick like the pick switches above (see
 /// `browse_dialog_preview_enabled`).

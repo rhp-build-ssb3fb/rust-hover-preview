@@ -253,11 +253,12 @@ fn a_caption_narrower_than_its_own_walk_keeps_the_window_s_buttons() {
 /// right at every width in the middle of a step.
 #[test]
 fn a_caption_gives_up_its_buttons_one_at_a_time_from_the_left() {
-    const ORDER: [CaptionButton; 9] = [
+    const ORDER: [CaptionButton; 10] = [
         CaptionButton::Previous,
         CaptionButton::Next,
         CaptionButton::OpenWith,
         CaptionButton::OpenWithList,
+        CaptionButton::Pin,
         CaptionButton::AlwaysOnTop,
         CaptionButton::Detach,
         CaptionButton::Minimize,
@@ -266,6 +267,8 @@ fn a_caption_gives_up_its_buttons_one_at_a_time_from_the_left() {
     ];
 
     let boundaries = [
+        (10 * 46, 10),
+        (10 * 46 - 1, 9),
         (9 * 46, 9),
         (9 * 46 - 1, 8),
         (8 * 46, 8),
@@ -441,15 +444,16 @@ fn a_caption_without_a_maximize_keeps_the_close_button_where_it_was() {
     let three = button_boxes(600, 30, 96, true);
     let two = button_boxes(600, 30, 96, false);
 
-    assert_eq!(two.len(), 8);
+    assert_eq!(two.len(), 9);
     assert_eq!(two[0].kind, CaptionButton::Previous);
     assert_eq!(two[1].kind, CaptionButton::Next);
     assert_eq!(two[2].kind, CaptionButton::OpenWith);
     assert_eq!(two[3].kind, CaptionButton::OpenWithList);
-    assert_eq!(two[4].kind, CaptionButton::AlwaysOnTop);
-    assert_eq!(two[5].kind, CaptionButton::Detach);
-    assert_eq!(two[6].kind, CaptionButton::Minimize);
-    assert_eq!(two[7].kind, CaptionButton::Close);
+    assert_eq!(two[4].kind, CaptionButton::Pin);
+    assert_eq!(two[5].kind, CaptionButton::AlwaysOnTop);
+    assert_eq!(two[6].kind, CaptionButton::Detach);
+    assert_eq!(two[7].kind, CaptionButton::Minimize);
+    assert_eq!(two[8].kind, CaptionButton::Close);
 
     let close = three
         .iter()
@@ -726,6 +730,7 @@ fn draws_the_caption_glyphs() {
         ("next", CaptionButton::Next, false),
         ("open-with", CaptionButton::OpenWith, false),
         ("open-with-list", CaptionButton::OpenWithList, false),
+        ("pin", CaptionButton::Pin, false),
         ("always-on-top", CaptionButton::AlwaysOnTop, false),
         ("detach", CaptionButton::Detach, false),
         ("minimize", CaptionButton::Minimize, false),
@@ -1215,7 +1220,7 @@ fn a_window_s_own_states_are_said_in_the_ink_they_are_read_in() {
         dark: true,
     };
     // A strip wide enough for every button the caption carries, so that both of these are drawn at all.
-    let (width, height) = (9 * 46, 30);
+    let (width, height) = (10 * 46, 30);
     let surface = DibSurface::create(width as u32, height as u32).expect("a surface");
 
     let strip = |detachable: bool,
@@ -1364,7 +1369,7 @@ fn a_caption_gives_up_its_name_before_it_gives_up_itself() {
     // padding at either end of the run.
     assert_eq!(
         title_room(600, 96, true),
-        600 - 9 * 46 - 24,
+        600 - 10 * 46 - 24,
         "a caption wide enough carries the walk as well"
     );
     assert_eq!(

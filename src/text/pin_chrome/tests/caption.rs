@@ -146,7 +146,7 @@ fn a_real_font_cuts_the_name_where_the_measured_width_runs_out() {
 #[test]
 fn every_button_of_a_caption_is_the_one_under_the_pointer() {
     let buttons = button_boxes(600, 30, 96, true);
-    assert_eq!(buttons.len(), 9);
+    assert_eq!(buttons.len(), 10);
 
     for button in &buttons {
         let middle_x = (button.rect.left + button.rect.right) / 2;
@@ -414,14 +414,14 @@ fn a_name_is_not_said_beside_buttons_a_caption_has_given_up() {
         "a strip with buttons missing painted a name beside them"
     );
 
-    // And a caption that carries all nine says the name it has room for.
+    // And a caption that carries all ten says the name it has room for.
     assert!(
-        buttons_fit(520, 96, true) && title_fits(520, 96, true),
+        buttons_fit(600, 96, true) && title_fits(600, 96, true),
         "a caption with every button has room for a name beside them"
     );
     assert_ne!(
-        strip(520, "notes.txt"),
-        strip(520, ""),
+        strip(600, "notes.txt"),
+        strip(600, ""),
         "a whole caption did not paint the name it had room for"
     );
 
@@ -466,12 +466,12 @@ fn a_caption_without_a_maximize_keeps_the_close_button_where_it_was() {
         .expect("a minimize button")
         .rect;
 
-    assert_eq!(two[7].rect.left, close.left);
-    assert_eq!(two[7].rect.right, close.right);
+    assert_eq!(two[8].rect.left, close.left);
+    assert_eq!(two[8].rect.right, close.right);
+    assert_eq!(two[7].rect.right, two[8].rect.left);
     assert_eq!(two[6].rect.right, two[7].rect.left);
-    assert_eq!(two[5].rect.right, two[6].rect.left);
     assert_eq!(
-        two[6].rect.right - two[6].rect.left,
+        two[7].rect.right - two[7].rect.left,
         minimize.right - minimize.left
     );
 
@@ -1397,10 +1397,16 @@ fn a_caption_gives_up_its_name_before_it_gives_up_itself() {
     );
 
     // A pin with nothing to maximize carries one window button fewer, so it has a button's width more
-    // to say a name in: at 460 the caption with a maximize has given its name up and the one without
-    // has not.
+    // to say a name in — and there is a width where that one button is the difference between a
+    // caption that says the file's name and one that has given it up. The width is found rather than
+    // written down, so the rule is asked rather than guessed at from a count of buttons.
+    assert_eq!(
+        title_room(600, 96, false) - title_room(600, 96, true),
+        46,
+        "one window button fewer is a button's width more for the name"
+    );
     assert!(
-        !title_fits(460, 96, true) && title_fits(460, 96, false),
+        (1..900).any(|width| title_fits(width, 96, false) && !title_fits(width, 96, true)),
         "a caption's room is measured against the buttons it is actually carrying"
     );
 
@@ -1516,7 +1522,7 @@ fn a_name_stops_at_the_pill_and_is_only_given_up_where_the_pill_takes_its_room()
     };
 
     // A caption wide enough for a name and the pill together, and one long enough to be cut.
-    let width = 600u32;
+    let width = 700u32;
     let surface = DibSurface::create(width, 30).expect("a surface");
     let buttons = button_boxes(width as i32, 30, 96, true);
     let title_right = buttons

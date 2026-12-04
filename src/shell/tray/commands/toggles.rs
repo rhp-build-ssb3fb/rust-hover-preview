@@ -795,6 +795,15 @@ pub(in super::super) fn toggle_pdf_full_mode() {
     refresh_preview();
 }
 
+/// `Preview Settings → PDF → Pin Mode → Auto-pin on Hover`: whether a hovered PDF is pinned by itself
+/// once the pointer has stood on it for `pdf_auto_pin_delay_ms`. It is read on the loop's next tick, so
+/// nothing on screen is rebuilt for it.
+pub(in super::super) fn toggle_pdf_auto_pin_on_hover() {
+    commit_config(|config| {
+        config.pdf_auto_pin_on_hover = !config.pdf_auto_pin_on_hover;
+    });
+}
+
 /// The switch above a sound's levels: whether a file's measured loudness is brought to one level
 /// before it is played, which is read where a player is started the way the level
 /// beside it is — nothing on screen is rebuilt, and a sound already playing is left where it is.

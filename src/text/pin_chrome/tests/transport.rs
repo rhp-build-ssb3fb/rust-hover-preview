@@ -1083,6 +1083,7 @@ fn the_frames_under_a_hand_are_written_over_the_track_until_the_hand_lets_go() {
             animated: true,
             controllable: false,
             fps_open: false,
+            menu_open: false,
             frames,
         };
         unsafe {

@@ -493,7 +493,7 @@ pub fn toggle_pin_start_tall() {
 /// preview is drawn from beside its neighbour across the binding (see `pin_two_page_spread` and
 /// `pdf_preview::render_book_spread`). A preview that is up is not redrawn by turning it over; the
 /// next hover, and the next file a pin is shown, is drawn the new way.
-pub(in super::super) fn toggle_pin_two_page_spread() {
+pub fn toggle_pin_two_page_spread() {
     commit_config(|config| {
         config.pin_two_page_spread = !config.pin_two_page_spread;
     });

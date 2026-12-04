@@ -6,6 +6,7 @@ pub(crate) mod bcn;
 pub(crate) mod comic_preview;
 pub(crate) mod dds_image;
 pub(crate) mod eps_image;
+pub(crate) mod folder_listing;
 pub(crate) mod font_preview;
 pub(crate) mod heif_sequence;
 pub(crate) mod jxl_image;

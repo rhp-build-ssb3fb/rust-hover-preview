@@ -3456,6 +3456,14 @@ pub(crate) fn a_listing_is_previewed(hwnd: HWND) -> bool {
         || a_dialog_is_previewed(hwnd)
         || an_everything_is_previewed(hwnd)
         || a_q_dir_is_previewed(hwnd)
+        || an_other_manager_is_previewed(hwnd)
+}
+
+/// Whether `hwnd` is the frame of a file manager other than Explorer that is read through UI Automation
+/// (see `explorer_hook::other_manager`). It is the class alone, which asks the desktop one question and
+/// takes no lock, so a low-level hook may call it; such a frame is never Explorer's own.
+pub(crate) fn an_other_manager_is_previewed(hwnd: HWND) -> bool {
+    crate::shell::window_classes::other_manager_class_matches(hwnd)
 }
 
 /// Whether `hwnd` is a browse dialog the app previews in right now — the dialog half of

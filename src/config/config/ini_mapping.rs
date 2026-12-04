@@ -203,6 +203,11 @@ impl AppConfig {
         );
         ini.set(
             CONFIG_SECTION,
+            "pin_rtl_layout",
+            Some(self.pin_rtl_layout.to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
             "pin_pause_video",
             Some(self.pin_pause_video.to_string()),
         );
@@ -896,6 +901,10 @@ impl AppConfig {
             if let Some(order) = super::setting_types::PinPageOrder::from_str(&value) {
                 self.pin_page_order = order;
             }
+        }
+        // And whether a pin's chrome is laid out right to left.
+        if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pin_rtl_layout") {
+            self.pin_rtl_layout = value;
         }
         // Whether a pin collapsed into its bubble holds what is playing where it is, asked of
         // a video and a sound apart — the two switches of the kind's own `Pause on Minimize`.

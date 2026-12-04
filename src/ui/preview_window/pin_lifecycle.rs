@@ -441,6 +441,12 @@ pub(crate) enum PinCommand {
     /// Refused for every kind but a video FFmpeg plays, because it is the only player this app
     /// begins again on its own and the only one whose track this app therefore has to know.
     NextSubtitle,
+    /// The sound of a pinned film off, or back on: what `M` asks for.
+    ToggleMute,
+    /// A pinned film a tenth slower: what `[` asks for.
+    SpeedDown,
+    /// A pinned film a tenth faster: what `]` asks for.
+    SpeedUp,
     /// Take a pinned page of text back a screenful — and, where the window holds no page, the
     /// previous file, which is what an up arrow has always meant to every other kind of pin.
     ///

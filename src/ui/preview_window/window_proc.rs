@@ -159,6 +159,9 @@ pub(super) fn hook_pin_key_command(command: u8) -> Option<PinCommand> {
         10 => Some(PinCommand::PageBottom),
         11 => Some(PinCommand::FindNext),
         12 => Some(PinCommand::PlayRow),
+        13 => Some(PinCommand::ToggleMute),
+        14 => Some(PinCommand::SpeedDown),
+        15 => Some(PinCommand::SpeedUp),
         _ => None,
     }
 }

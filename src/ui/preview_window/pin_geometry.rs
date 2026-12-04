@@ -727,6 +727,7 @@ pub(super) unsafe fn pin_command_request(
 
         step = match command {
             PinCommand::Close => {
+                forget_pinned_mute_and_speed();
                 *request = Some(end_pin_state(Reason::Closed));
                 None
             }
@@ -856,6 +857,18 @@ pub(super) unsafe fn pin_command_request(
             }
             PinCommand::NextSubtitle => {
                 step_pinned_subtitle();
+                None
+            }
+            PinCommand::ToggleMute => {
+                toggle_pinned_mute();
+                None
+            }
+            PinCommand::SpeedDown => {
+                step_pinned_speed(false);
+                None
+            }
+            PinCommand::SpeedUp => {
+                step_pinned_speed(true);
                 None
             }
             // A `Return` in a card plays the row the band's highlight is on, which is the one key a list

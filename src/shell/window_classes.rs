@@ -291,7 +291,26 @@ pub(crate) fn explorer_class_matches(hwnd: HWND) -> bool {
 /// - `ArkeWindow`: Arke (github.com/Koimsurai/Arke), a GPUI app that registers this class itself.
 /// - `Zed::Window`: the class GPUI registers by default, which a manager built on stock GPUI (rustyfiles
 ///   is one) carries; a window of it that exposes no list rows is simply never answered.
-const OTHER_MANAGER_CLASSES: &[&[u8]] = &[b"arkewindow", b"zed::window"];
+/// - `TTOTAL_CMD`: Total Commander's frame.
+/// - `dopus.lister`: a Directory Opus lister.
+/// - `DClass`: Double Commander's frame.
+/// - `ThunderRT6FormDC`: the form class of a Visual Basic 6 program, which is XYplorer's frame — and
+///   every other VB6 program's as well, so this one is the widest net here: a hover over any such
+///   window is asked for its rows, and a window with none is answered with nothing as it always was.
+///   It is here because XYplorer has no class of its own to name (its own forum has asked for one).
+///
+/// **A class here says the rows will be read, not that they can be.** A manager that draws its list
+/// itself and exposes no UI Automation items is one this reader finds nothing in, and a hover there
+/// is simply unanswered — which is why the list is a list of windows to ask rather than of managers
+/// known to work.
+const OTHER_MANAGER_CLASSES: &[&[u8]] = &[
+    b"arkewindow",
+    b"zed::window",
+    b"ttotal_cmd",
+    b"dopus.lister",
+    b"dclass",
+    b"thunderrt6formdc",
+];
 
 /// Whether a window is the frame of a file manager in `OTHER_MANAGER_CLASSES`: one `GetClassNameW` on
 /// the frame, no lock and no allocation, so a low-level hook may ask it. The class is matched whole, so a

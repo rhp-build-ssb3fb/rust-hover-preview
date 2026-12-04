@@ -1434,9 +1434,12 @@ fn a_page_says_it_is_read_only_and_a_caption_for_another_kind_does_not() {
         dark: false,
     };
 
+    // The caption is a button's width wider than the name needs, so the pill's own box is past the
+    // name on a caption that is not a page's: what the two strips are being told apart by is the pill,
+    // and a name that reached into its box would be ink there for a reason that is not the pill.
     for dpi in [96u32, 144] {
         let scale = dpi as f32 / 96.0;
-        let width = (600.0 * scale) as u32;
+        let width = (700.0 * scale) as u32;
         let height = (30.0 * scale) as u32;
         let surface = DibSurface::create(width, height).expect("a surface");
         let strip = |read_only: bool| {

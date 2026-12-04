@@ -103,6 +103,9 @@ pub(super) fn uia_item_from_point(
         return row_at_in_list(resolver, list, point).map(|row| row.item());
     }
 
+    let other_manager = crate::app::seam::an_other_manager_is_previewed(
+        crate::shell::window_classes::the_window_under_the_point(point),
+    );
     let automation = resolver.automation.as_ref()?;
     let cache = resolver.cache.as_ref()?;
     note_probe(&PROBE_ITEM_WALKS);
@@ -116,6 +119,13 @@ pub(super) fn uia_item_from_point(
         walk_to_item(resolver, &element, Some(point), measure_content)
     })();
     note_probe_ms(&PROBE_ITEM_SLOWEST_MS, started.elapsed());
+
+    if other_manager {
+        super::other_manager::other_log(&match &found {
+            Some(item) => format!("UI Automation row under the pointer: {:?}", item.name),
+            None => "UI Automation found no list row under the pointer".to_string(),
+        });
+    }
 
     found
 }

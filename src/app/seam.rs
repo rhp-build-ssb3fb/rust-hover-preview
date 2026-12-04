@@ -396,6 +396,9 @@ pub(crate) struct SeamFacts {
     /// Whether a Q-Dir pane is a listing the app previews a file in (see `Q_DIR_PREVIEWS`), for the same
     /// reason.
     q_dir_previews: AtomicBool,
+    /// Whether a hover in a file manager this app does not name is read (see `ANY_MANAGER_PREVIEWS`), for
+    /// the same reason.
+    any_manager_previews: AtomicBool,
     /// Whether Explorer has been out of reach for longer than `Engine → Away Timer` names, as the
     /// hook last read it (see `app::afk`).
     ///
@@ -428,6 +431,7 @@ impl SeamFacts {
             browse_dialog_previews: AtomicBool::new(true),
             everything_previews: AtomicBool::new(true),
             q_dir_previews: AtomicBool::new(true),
+            any_manager_previews: AtomicBool::new(true),
             away: AtomicBool::new(false),
             config_generation: AtomicU64::new(0),
             shutdown_requested: AtomicBool::new(false),
@@ -3464,6 +3468,38 @@ pub(crate) fn a_listing_is_previewed(hwnd: HWND) -> bool {
 /// takes no lock, so a low-level hook may call it; such a frame is never Explorer's own.
 pub(crate) fn an_other_manager_is_previewed(hwnd: HWND) -> bool {
     crate::shell::window_classes::other_manager_class_matches(hwnd)
+}
+
+/// Whether a hover is read through UI Automation in a file manager this app does not name (see
+/// `any_manager_on_hover`), published for every road that may take no lock.
+///
+/// **The class of a window is not this question**, for the reason `Q_DIR_PREVIEWS` gives:
+/// `window_classes::any_manager_class_matches` answers on facts of the desktop alone, because the hooks
+/// call it and a callback may wait on nothing, and whether a hover there is read is the setting.
+pub(crate) static ANY_MANAGER_PREVIEWS: RunFact<AtomicBool> =
+    RunFact::of(|facts| &facts.any_manager_previews);
+
+/// Tell every road that may take no lock whether a hover in a file manager this app does not name is read
+/// (see `ANY_MANAGER_PREVIEWS`).
+pub(crate) fn publish_any_manager_previews(enabled: bool) {
+    ANY_MANAGER_PREVIEWS.store(enabled, Ordering::Release);
+}
+
+/// Whether a hover in a file manager this app does not name is read, as it was last published (see
+/// `ANY_MANAGER_PREVIEWS`).
+pub(crate) fn any_manager_previews() -> bool {
+    ANY_MANAGER_PREVIEWS.load(Ordering::Acquire)
+}
+
+/// Whether `window` — the window under the pointer, or the window an item is drawn in — is a row of a file
+/// manager this app does not name, and one the app reads right now: the setting's answer and a list
+/// control where the row is (see `window_classes::any_manager_class_matches`).
+///
+/// **Asked beside `an_other_manager_is_previewed` rather than inside it**, because that one is the classes
+/// this app names and this one is every other window: a road that answers for one is not the road that
+/// answers for the other, and the classes stay answered when this switch is off.
+pub(crate) fn an_any_manager_is_previewed(window: HWND) -> bool {
+    any_manager_previews() && crate::shell::window_classes::any_manager_class_matches(window)
 }
 
 /// Whether `hwnd` is a browse dialog the app previews in right now — the dialog half of

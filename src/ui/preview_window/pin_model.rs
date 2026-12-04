@@ -385,7 +385,7 @@ pub(super) fn pinned_media_box(
 /// smaller than the size its kind's share would have given it.
 pub(super) fn tall_start_size(
     orig_dims: (u32, u32),
-    room: (i32, i32),
+    room: (u32, u32),
     fitted: (u32, u32),
 ) -> (u32, u32) {
     /// How much of the room's height a tall start asks for. A little less than the whole of it, so

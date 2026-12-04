@@ -302,7 +302,8 @@ fn folder_from_crumbs(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
     for (top, names) in &rows {
         other_log(&format!("link row at y={top}: {names:?}"));
     }
-    rows.iter().find_map(|(_, names)| folder_from_crumb_names(names))
+    rows.iter()
+        .find_map(|(_, names)| folder_from_crumb_names(names))
 }
 
 /// The folder a row of crumb names stands for, where one of the leading names is a drive.
@@ -333,7 +334,9 @@ fn drive_of(name: &str) -> Option<String> {
     }
     let open = name.rfind('(')?;
     let inside = name.get(open + 1..)?.strip_suffix(')')?;
-    (inside.chars().count() == 2).then(|| letter_of(inside)).flatten()
+    (inside.chars().count() == 2)
+        .then(|| letter_of(inside))
+        .flatten()
 }
 
 /// The names a row's accessible name may stand for: the name up to each `, ` in it, shortest first,
@@ -379,7 +382,10 @@ pub(super) fn item_path(
         "row {:?} in {} -> {}",
         name,
         folder.display(),
-        answer.as_deref().map_or_else(|| "no previewable file".to_string(), |p| p.display().to_string())
+        answer.as_deref().map_or_else(
+            || "no previewable file".to_string(),
+            |p| p.display().to_string()
+        )
     ));
     note_pin_click!(
         "other manager item  {}  in {}  -> {}",

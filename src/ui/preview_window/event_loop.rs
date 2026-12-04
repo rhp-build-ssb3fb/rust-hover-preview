@@ -232,6 +232,9 @@ pub fn run_preview_window() {
         let mut video_probe: Option<(PathBuf, u64)> = None;
         // Owned hover & pin-wait session state machine (replaces ad-hoc replay/wait flags).
         let mut session = HoverSession::new(current_hover_scales());
+        // What a hand on a folder's page is doing: which row it rests on, and the page a drill left
+        // behind to come back to (see `folder_hover`).
+        let mut folder_hover = super::folder_hover::FolderHover::default();
         // The return a put-away pin is owed once a file it can be shown is on the window: a pick
         // names a file nothing has read yet, and a window put up on the pick shows the file before it
         // for as long as the read and the decode take — the flash the user sees between the two
@@ -3268,6 +3271,22 @@ pub fn run_preview_window() {
                         refresh_requested = false;
                     }
                 }
+            }
+
+            // **A hand on a row of a folder's page is a hand on the file that row names.** The page is
+            // a list, and a list is a thing a pointer is read on: the tick asks the page which row is
+            // under the hand and shows that file in the window the page stood in, putting the page
+            // back when the hand leaves the window (see `folder_hover`).
+            let hand = cursor_screen_point();
+            if let Some(ask) = folder_hover.follow(
+                session.shown_path(),
+                current_media_type(),
+                hand,
+                super::requests::preview_window_rect(),
+                hand.map_or(96, |(x, y)| dpi_at(x, y)),
+                Instant::now(),
+            ) {
+                send_preview(ask);
             }
 
             // A pinned window's chrome is asked for on this loop's clock: the pointer is read from

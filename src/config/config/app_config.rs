@@ -40,11 +40,11 @@ use super::setting_types::{
     DEFAULT_PIN_MODE_AUDIO_SHUFFLE, DEFAULT_PIN_MODE_IMAGE_SHUFFLE,
     DEFAULT_PIN_MODE_VIDEO_END_OF_FILE, DEFAULT_PIN_MODE_VIDEO_SHUFFLE, DEFAULT_PIN_NAV_AUDIO,
     DEFAULT_PIN_NAV_IMAGE, DEFAULT_PIN_NAV_OTHERS, DEFAULT_PIN_NAV_VIDEO, DEFAULT_PIN_PAGE_ORDER,
-    DEFAULT_PIN_PAUSE_AUDIO, DEFAULT_PIN_PAUSE_VIDEO, DEFAULT_PIN_SCALING_MODE,
-    DEFAULT_PIN_START_TALL, DEFAULT_PIN_TWO_PAGE_SPREAD, DEFAULT_PIN_UPDATE_ENABLED,
-    DEFAULT_PIN_UPDATE_MOVE_TO_TOP, DEFAULT_PIN_UPDATE_ON_HOVER, DEFAULT_TEXT_SCALE,
-    DEFAULT_TRIGGER_KEY_AFFECT_PIN_MODE, DEFAULT_VECTOR_BACKGROUND, DEFAULT_VECTOR_SCALE,
-    DEFAULT_VIDEO_LOOP, DEFAULT_ZOOM_BACKGROUND,
+    DEFAULT_PIN_PAUSE_AUDIO, DEFAULT_PIN_PAUSE_VIDEO, DEFAULT_PIN_RTL_LAYOUT,
+    DEFAULT_PIN_SCALING_MODE, DEFAULT_PIN_START_TALL, DEFAULT_PIN_TWO_PAGE_SPREAD,
+    DEFAULT_PIN_UPDATE_ENABLED, DEFAULT_PIN_UPDATE_MOVE_TO_TOP, DEFAULT_PIN_UPDATE_ON_HOVER,
+    DEFAULT_TEXT_SCALE, DEFAULT_TRIGGER_KEY_AFFECT_PIN_MODE, DEFAULT_VECTOR_BACKGROUND,
+    DEFAULT_VECTOR_SCALE, DEFAULT_VIDEO_LOOP, DEFAULT_ZOOM_BACKGROUND,
 };
 
 #[derive(Debug, Clone)]
@@ -181,6 +181,10 @@ pub struct AppConfig {
     /// Which way round that spread is read: the system's own direction, or one the user names (see
     /// `PinPageOrder` and `pin_page_order`).
     pub pin_page_order: PinPageOrder,
+    /// Whether a pin's chrome is laid out right to left: the caption's buttons against the left edge,
+    /// the close button outermost there, and the name reading from them to the right (see
+    /// `pin_rtl_layout` and `pin_chrome::caption::laid_out_right_to_left`).
+    pub pin_rtl_layout: bool,
     /// Whether a pin collapsed into its bubble holds the video it is playing where it is:
     /// on, a film is paused the moment the window becomes a bubble and started again at the
     /// second it was stopped at when the pin comes back up, and off, it plays on behind the
@@ -928,6 +932,7 @@ impl Default for AppConfig {
             pin_click_outside_dismiss: DEFAULT_PIN_CLICK_OUTSIDE_DISMISS,
             pin_two_page_spread: DEFAULT_PIN_TWO_PAGE_SPREAD,
             pin_page_order: DEFAULT_PIN_PAGE_ORDER,
+            pin_rtl_layout: DEFAULT_PIN_RTL_LAYOUT,
             pin_pause_video: DEFAULT_PIN_PAUSE_VIDEO,
             pin_pause_audio: DEFAULT_PIN_PAUSE_AUDIO,
             pin_update_enabled: DEFAULT_PIN_UPDATE_ENABLED,

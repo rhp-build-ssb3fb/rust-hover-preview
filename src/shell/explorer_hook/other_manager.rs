@@ -40,6 +40,121 @@ pub(super) fn other_log(line: &str) {
     }
 }
 
+/// The programs the user has named as file managers: one executable name per line, in
+/// `other-managers.txt` beside `config.ini` (`xyplorer.exe`, `doublecmd.exe`, one per line).
+///
+/// **A name here is a window to ask, not a manager known to work.** What is asked of it is the reader
+/// the classes in `window_classes` get: a UI Automation hit-test at the pointer, the row's own name, and
+/// the folder the window shows. A program that answers none of that is unanswered exactly as it was
+/// before it was named. The file is read at most once a second, so an edit is taken without a restart,
+/// and a file that is missing or unreadable names nothing.
+pub(super) fn listed_manager_exes() -> Vec<String> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Vec<String>)>> = Mutex::new(None);
+
+    let now = Instant::now();
+    if let Ok(cache) = CACHE.lock() {
+        if let Some((read_at, exes)) = cache.as_ref() {
+            if now.duration_since(*read_at) < Duration::from_secs(1) {
+                return exes.clone();
+            }
+        }
+    }
+
+    let mut exes = Vec::new();
+    if let Some(path) =
+        crate::config::config::AppConfig::config_path().map(|path| path.with_file_name("other-managers.txt"))
+    {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            for line in text.lines() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+                    continue;
+                }
+                exes.push(line.to_string());
+            }
+        }
+    }
+
+    if let Ok(mut cache) = CACHE.lock() {
+        *cache = Some((now, exes.clone()));
+    }
+    exes
+}
+
+/// Whether the program behind `frame` is one the user named in `other-managers.txt` (see
+/// `listed_manager_exes`), memoized per frame for a second: a hover asks this on every tick, and the
+/// desktop is not asked about the same window twice for an answer that cannot have changed.
+pub(super) fn a_listed_manager_is_previewed(frame: HWND) -> bool {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static MEMO: Mutex<Option<std::collections::HashMap<isize, (bool, Instant)>>> = Mutex::new(None);
+
+    let exes = listed_manager_exes();
+    if exes.is_empty() || frame.is_invalid() {
+        return false;
+    }
+
+    let key = frame.0 as isize;
+    let now = Instant::now();
+    if let Ok(memo) = MEMO.lock() {
+        if let Some((answer, at)) = memo.as_ref().and_then(|answers| answers.get(&key)) {
+            if now.duration_since(*at) < Duration::from_secs(1) {
+                return *answer;
+            }
+        }
+    }
+
+    let answer = the_image_name_of(frame)
+        .is_some_and(|name| exes.iter().any(|exe| exe.eq_ignore_ascii_case(&name)));
+
+    if let Ok(mut memo) = MEMO.lock() {
+        let answers = memo.get_or_insert_with(Default::default);
+        if answers.len() >= 256 {
+            answers.clear();
+        }
+        answers.insert(key, (answer, now));
+    }
+    answer
+}
+
+/// The file name of the program behind a window, or `None` where the desktop will not say — a process
+/// this app may not ask about, or one already gone.
+fn the_image_name_of(frame: HWND) -> Option<String> {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::GetWindowThreadProcessId;
+
+    let mut pid = 0u32;
+    // Safety: asks the desktop for the process of a handle it gave out; dereferences nothing.
+    unsafe { GetWindowThreadProcessId(frame, Some(&mut pid)) };
+    if pid == 0 {
+        return None;
+    }
+
+    let mut name = [0u16; 260];
+    let mut length = name.len() as u32;
+    // Safety: the buffer is this call's own and its length is handed over with it; a process that
+    // cannot be opened answers `None` rather than a name.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let asked = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(name.as_mut_ptr()),
+            &mut length,
+        );
+        let _ = CloseHandle(process);
+        asked.ok()?;
+    }
+
+    let path = String::from_utf16_lossy(&name[..length as usize]);
+    Some(path.rsplit(['\\', '/']).next().unwrap_or(&path).to_string())
+}
+
 /// How many link or edit elements of a window are read before the walk is given up on.
 const THE_MOST_ELEMENTS_READ: i32 = 64;
 

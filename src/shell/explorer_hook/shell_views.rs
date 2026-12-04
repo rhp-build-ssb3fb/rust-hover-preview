@@ -686,6 +686,20 @@ pub(super) fn avoid_box_under_cursor(
         return None;
     }
 
+    // **A row of a manager this app does not draw keeps nothing off.** Such a row writes its text
+    // across the whole width of its list, so the room a placement measures beside it is the strip
+    // above or below the row, and a film fitted into that strip comes out small and narrow. There is
+    // no name column to sit beside here, and a preview over the row's own columns is what the user
+    // asked for: nothing is kept off, the placement is made by the position mode alone, and the file
+    // takes the size its own shape gives it at the scale a listing with room beside it would give it.
+    let under_the_point = crate::shell::window_classes::the_window_under_the_point(point);
+    if crate::app::seam::an_other_manager_is_previewed(under_the_point)
+        || crate::app::seam::an_any_manager_is_previewed(under_the_point)
+    {
+        return None;
+    }
+
     let item = uia_item_from_point(resolver, point, true)?;
+
     item.avoid_box()
 }

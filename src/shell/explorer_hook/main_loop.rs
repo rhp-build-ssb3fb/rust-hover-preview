@@ -268,7 +268,12 @@ pub fn run_explorer_hook() {
         // previews are switched off outright: the pin is then a window the user put there, and the key holding
         // hovers back has nothing to do with it (see `a_pin_may_stand`).
         let the_key_takes_the_pin_down = preview_enabled && !previews_allowed;
-        let pin_may_stand = a_pin_may_stand(pin_enabled) && !the_key_takes_the_pin_down;
+        // **`Enable Preview` off is a run that raises nothing, the pin included.** The pin key is
+        // answered from the file under the hand, so a run with no hovers has no business reading
+        // one: the pointer is resolved below only while previews are on, and the tick that would
+        // have read it sleeps instead of walking the accessibility tree of the window in front.
+        let pin_may_stand =
+            preview_enabled && a_pin_may_stand(pin_enabled) && !the_key_takes_the_pin_down;
 
         if previews_held_back {
             if session.reset_for_hold_back() {

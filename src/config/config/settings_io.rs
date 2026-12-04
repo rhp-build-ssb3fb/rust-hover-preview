@@ -96,6 +96,8 @@ pub(super) const SETTING_GROUPS: &[(&str, &[&str])] = &[
             "update_check_hours",
             "pin_always_on_top",
             "pin_double_click_center",
+            "pdf_auto_pin_on_hover",
+            "pdf_auto_pin_delay_ms",
             "pin_double_click_reset_size",
             "pin_enabled",
             "pin_key",

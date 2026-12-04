@@ -292,6 +292,15 @@ pub const DEFAULT_PDF_AUTOFOCUS: bool = true;
 /// Read where a document would be asked for and where one would be let go of, so a row moved under a
 /// pin that is up takes effect on the tick that follows it.
 pub const DEFAULT_PDF_FULL_MODE: bool = true;
+
+/// Whether a hovered PDF is pinned by itself once the pointer has stood on it for
+/// `pdf_auto_pin_delay_ms`, so that its viewer opens without a press of the pin key. On where the
+/// app starts. Only a PDF is ever pinned this way, and never while a pin is already up.
+pub const DEFAULT_PDF_AUTO_PIN_ON_HOVER: bool = true;
+
+/// How long, in milliseconds, a hover stands on one PDF before it is pinned (see
+/// `DEFAULT_PDF_AUTO_PIN_ON_HOVER`).
+pub const DEFAULT_PDF_AUTO_PIN_DELAY_MS: u64 = 600;
 /// Master switch for user-defined custom preview presets; false routes all files to built-in previewers.
 pub const DEFAULT_CUSTOM_PREVIEW_ENABLED: bool = true;
 /// How long the pointer rests on a file before a preview is put up for it, in

@@ -163,6 +163,16 @@ impl AppConfig {
         );
         ini.set(
             CONFIG_SECTION,
+            "pdf_auto_pin_on_hover",
+            Some(self.pdf_auto_pin_on_hover.to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
+            "pdf_auto_pin_delay_ms",
+            Some(self.pdf_auto_pin_delay_ms.to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
             "pin_double_click_reset_size",
             Some(self.pin_double_click_reset_size.to_string()),
         );
@@ -825,6 +835,14 @@ impl AppConfig {
         // Whether a double-click on a pin puts its window in the middle of the screen it is on.
         if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pin_double_click_center") {
             self.pin_double_click_center = value;
+        }
+        // A hovered PDF pinned by itself, and how long the pointer stands on it first (kept to five
+        // seconds at most: a longer wait is a setting that looks switched off).
+        if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pdf_auto_pin_on_hover") {
+            self.pdf_auto_pin_on_hover = value;
+        }
+        if let Ok(Some(value)) = ini.getuint(CONFIG_SECTION, "pdf_auto_pin_delay_ms") {
+            self.pdf_auto_pin_delay_ms = value.min(5000);
         }
         // And whether it puts the window back to the size its kind's scaling setting asks for as
         // well, rather than keeping the size a hand gave it.

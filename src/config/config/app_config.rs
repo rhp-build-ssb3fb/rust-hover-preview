@@ -143,6 +143,11 @@ pub struct AppConfig {
     /// left where it is — and a window fitted to the screen is already there, a fit being the
     /// whole of the work area's height.
     pub pin_double_click_center: bool,
+    /// Whether a hovered PDF is pinned by itself after `pdf_auto_pin_delay_ms`, so its viewer opens
+    /// without the pin key.
+    pub pdf_auto_pin_on_hover: bool,
+    /// How long a hover stands on one PDF before it is pinned, in milliseconds.
+    pub pdf_auto_pin_delay_ms: u64,
     /// Whether a double-click on a pin also puts the window back to the size the scaling settings
     /// ask for the kind it is showing, rather than keeping the size a hand dragged it to: the size
     /// a fresh take-up of the same file would have been given, at the share its kind's own setting
@@ -889,6 +894,8 @@ impl Default for AppConfig {
             pin_minimize_to: DEFAULT_PIN_MINIMIZE_TO,
             pin_scaling_mode: DEFAULT_PIN_SCALING_MODE,
             pin_double_click_center: DEFAULT_PIN_DOUBLE_CLICK_CENTER,
+            pdf_auto_pin_on_hover: super::defaults::DEFAULT_PDF_AUTO_PIN_ON_HOVER,
+            pdf_auto_pin_delay_ms: super::defaults::DEFAULT_PDF_AUTO_PIN_DELAY_MS,
             pin_double_click_reset_size: DEFAULT_PIN_DOUBLE_CLICK_RESET_SIZE,
             pin_pause_video: DEFAULT_PIN_PAUSE_VIDEO,
             pin_pause_audio: DEFAULT_PIN_PAUSE_AUDIO,

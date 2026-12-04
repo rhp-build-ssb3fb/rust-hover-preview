@@ -28,6 +28,54 @@ pub(crate) fn pin_click_outside_dismiss() -> bool {
         .pin_click_outside_dismiss
 }
 
+/// Whether a book is drawn as two pages lying open, as the configuration has it (see
+/// `Pin Mode -> Two-Page Spread` and `pin_two_page_spread`).
+pub(crate) fn pin_two_page_spread() -> bool {
+    crate::CONFIG
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .pin_two_page_spread
+}
+
+/// Which way round a two-page spread is read, resolved: the configuration's choice, and for `Auto`
+/// the direction this Windows is read in.
+///
+/// A book's page one is a right-hand page, so an even-indexed page sits on the right of its spread
+/// and an odd one on the left when a book is read left to right, and the other way round when it is
+/// read right to left (see `pdf_preview::render_book_spread`).
+pub(crate) fn pin_page_order() -> crate::readers::pdf_preview::PageOrder {
+    use crate::readers::pdf_preview::PageOrder;
+
+    let order = crate::CONFIG
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .pin_page_order;
+
+    match order {
+        config::PinPageOrder::Ltr => PageOrder::Ltr,
+        config::PinPageOrder::Rtl => PageOrder::Rtl,
+        config::PinPageOrder::Auto => {
+            if reads_right_to_left() {
+                PageOrder::Rtl
+            } else {
+                PageOrder::Ltr
+            }
+        }
+    }
+}
+
+/// Whether the language this Windows is read in is written right to left: Arabic, Hebrew, Persian
+/// and Urdu are, and every other language this app names is written left to right.
+fn reads_right_to_left() -> bool {
+    use windows::Win32::Globalization::GetUserDefaultUILanguage;
+
+    // The primary language identifier is the low ten bits of the language id, and the languages
+    // written right to left are Arabic (1), Hebrew (0x0d), Urdu (0x20) and Persian (0x29).
+    let primary = unsafe { GetUserDefaultUILanguage() } & 0x3ff;
+
+    matches!(primary, 0x01 | 0x0d | 0x20 | 0x29)
+}
+
 /// Mutate `CONFIG`, persist `config.ini`, bump cross-process config generation, and dispatch
 /// `PreviewMessage::ConfigChanged` (waking the viewer loop). Lock drops before seam notifications.
 pub(crate) fn commit_config<R>(mutate: impl FnOnce(&mut config::AppConfig) -> R) -> R {

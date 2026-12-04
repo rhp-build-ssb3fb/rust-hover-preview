@@ -290,8 +290,27 @@ pub(super) fn pdf_page_box(path: &Path) -> Option<(u32, u32)> {
         path,
         MeasureScope::File,
         (office_preview::WAITING_BOX, office_preview::WAITING_BOX),
-        move || pdf_preview::page_dimensions(&source),
+        move || pdf_preview::page_dimensions(&source).map(page_box),
     )
+}
+
+/// The box a page is placed at: the page's own, or the pair's when the configuration shows a book
+/// as two pages lying open — twice a page's width with the gutter the drawing leaves between them
+/// (see `pin_two_page_spread` and `pdf_preview::render_book_spread`).
+///
+/// It is the same question for a page and for a book, which is why both measures ask it here: a
+/// page measured for one width and drawn as a pair is a page drawn outside its own box.
+fn page_box(size: (u32, u32)) -> (u32, u32) {
+    if crate::config::pin_two_page_spread() {
+        (
+            size.0
+                .saturating_mul(2)
+                .saturating_add(pdf_preview::SPREAD_GUTTER_PIXELS),
+            size.1,
+        )
+    } else {
+        size
+    }
 }
 
 /// The box a document the engine draws asks for: the size its own markup declares, read the
@@ -658,17 +677,7 @@ pub(super) fn libre_box(path: &Path) -> Option<(u32, u32)> {
 /// the wait, and the loop asks for the page the moment there is a hover to ask for it (see
 /// `request_calibre_render`).
 fn book_box(book: pdf_preview::BookPage) -> (u32, u32) {
-    if crate::config::pin_two_page_spread() {
-        (
-            book.size
-                .0
-                .saturating_mul(2)
-                .saturating_add(pdf_preview::SPREAD_GUTTER_PIXELS),
-            book.size.1,
-        )
-    } else {
-        book.size
-    }
+    page_box(book.size)
 }
 
 pub(super) fn calibre_box(path: &Path) -> Option<(u32, u32)> {

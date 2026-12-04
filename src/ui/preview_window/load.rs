@@ -533,16 +533,42 @@ pub(super) fn load_pdf_first_page(
         pdf_preview::DEFAULT_PAGE_WIDTH,
         pdf_preview::DEFAULT_PAGE_HEIGHT,
     ));
+
+    // A document shown as two pages lying open asks the box for the pair: twice a page's width with
+    // the gutter the drawing leaves between them (see `pin_two_page_spread`).
+    let spread = crate::config::pin_two_page_spread();
+    let (want_width, want_height) = if spread {
+        (
+            page_width
+                .saturating_mul(2)
+                .saturating_add(pdf_preview::SPREAD_GUTTER_PIXELS),
+            page_height,
+        )
+    } else {
+        (page_width, page_height)
+    };
+
     let (target_width, target_height) = scale_dimensions(
-        page_width,
-        page_height,
+        want_width,
+        want_height,
         max_width,
         max_height,
         preview_scale,
     );
 
-    let (pixels, width, height) =
-        pdf_preview::render_first_page(path, target_width, target_height)?;
+    // A spread the reader cannot draw — the second page of a one-page document, a page that will not
+    // render — is page one the way it always was rather than nothing at all.
+    let (pixels, width, height) = if spread {
+        pdf_preview::render_book_spread(
+            path,
+            target_width,
+            target_height,
+            crate::config::pin_page_order(),
+        )
+        .or_else(|| pdf_preview::render_first_page(path, target_width, target_height))?
+    } else {
+        pdf_preview::render_first_page(path, target_width, target_height)?
+    };
 
     let frame = ImageFrame::new(pixels, width, height, 0);
 

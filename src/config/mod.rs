@@ -51,10 +51,12 @@ pub(crate) fn pin_page_order() -> crate::readers::pdf_preview::PageOrder {
         .unwrap_or_else(|e| e.into_inner())
         .pin_page_order;
 
-    match order {
-        config::PinPageOrder::Ltr => PageOrder::Ltr,
-        config::PinPageOrder::Rtl => PageOrder::Rtl,
-        config::PinPageOrder::Auto => {
+    // The configuration's own spelling of the order, read as the word `config.ini` holds, so this
+    // module needs no view of the setting's type (see `PinPageOrder::as_str`).
+    match order.as_str() {
+        "ltr" => PageOrder::Ltr,
+        "rtl" => PageOrder::Rtl,
+        _ => {
             if reads_right_to_left() {
                 PageOrder::Rtl
             } else {

@@ -193,6 +193,16 @@ impl AppConfig {
         );
         ini.set(
             CONFIG_SECTION,
+            "pin_two_page_spread",
+            Some(self.pin_two_page_spread.to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
+            "pin_page_order",
+            Some(self.pin_page_order.as_str().to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
             "pin_pause_video",
             Some(self.pin_pause_video.to_string()),
         );
@@ -876,6 +886,16 @@ impl AppConfig {
         // And whether a pin is put down by a press anywhere outside it rather than kept.
         if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pin_click_outside_dismiss") {
             self.pin_click_outside_dismiss = value;
+        }
+        // Whether a book is shown as two pages lying open rather than one page at a time.
+        if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pin_two_page_spread") {
+            self.pin_two_page_spread = value;
+        }
+        // And which way round that spread is read.
+        if let Some(value) = ini.get(CONFIG_SECTION, "pin_page_order") {
+            if let Some(order) = super::setting_types::PinPageOrder::from_str(&value) {
+                self.pin_page_order = order;
+            }
         }
         // Whether a pin collapsed into its bubble holds what is playing where it is, asked of
         // a video and a sound apart — the two switches of the kind's own `Pause on Minimize`.

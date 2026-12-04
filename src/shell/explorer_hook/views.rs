@@ -101,6 +101,9 @@ pub(super) struct ItemResolver {
     /// The folder a Q-Dir pane was last read as showing, against **the list** it was read from — a frame
     /// holds four panes — see `q_dir::pane_folder`.
     pub(super) pane_folder: Option<DialogFolderMemo>,
+    /// The folder another file manager (Arke and the like) was last read as showing, against its frame
+    /// — see `other_manager::other_manager_folder`.
+    pub(super) other_manager_folder: Option<DialogFolderMemo>,
     /// The scratch page in the listing's own process that its list view is read through, kept for as
     /// long as it describes the list being read — see `list_view::ListViewReads`.
     pub(super) list_view: Option<ListViewReads>,
@@ -267,6 +270,8 @@ pub(super) enum Listing {
     Everything,
     /// A Q-Dir pane (see `q_dir`).
     QDir,
+    /// Another file manager, read through UI Automation (see `other_manager`).
+    OtherManager,
 }
 
 impl Listing {
@@ -284,6 +289,8 @@ impl Listing {
             Self::Everything
         } else if crate::app::seam::a_q_dir_is_previewed(frame) {
             Self::QDir
+        } else if crate::app::seam::an_other_manager_is_previewed(frame) {
+            Self::OtherManager
         } else {
             Self::Shell
         }

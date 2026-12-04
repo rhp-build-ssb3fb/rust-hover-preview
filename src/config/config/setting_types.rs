@@ -1018,6 +1018,12 @@ pub const DEFAULT_PIN_DOUBLE_CLICK_CENTER: bool = true;
 /// as the hand left it (see `pin_double_click_center`).
 pub const DEFAULT_PIN_DOUBLE_CLICK_RESET_SIZE: bool = true;
 
+/// Whether a pinned window opens tall rather than at the shape its file asks for: on, the first
+/// box of a pin is grown to most of the room's height, the file's own shape kept, so a film or a
+/// page is read at a size worth reading rather than the size its kind's share gives it. Off, a
+/// pin opens the way it always did (see `pinned_media_box`).
+pub const DEFAULT_PIN_START_TALL: bool = false;
+
 /// Whether a pin collapsed into its bubble holds the video it is playing where it is, which it
 /// does unless the configuration says otherwise: a bubble is a pin put away, and a film playing
 /// on behind one is heard from a window nobody can see. What is held is put back by the pin

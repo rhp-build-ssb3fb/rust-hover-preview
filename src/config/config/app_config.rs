@@ -39,10 +39,10 @@ use super::setting_types::{
     DEFAULT_PIN_MODE_AUDIO_SHUFFLE, DEFAULT_PIN_MODE_IMAGE_SHUFFLE,
     DEFAULT_PIN_MODE_VIDEO_END_OF_FILE, DEFAULT_PIN_MODE_VIDEO_SHUFFLE, DEFAULT_PIN_NAV_AUDIO,
     DEFAULT_PIN_NAV_IMAGE, DEFAULT_PIN_NAV_OTHERS, DEFAULT_PIN_NAV_VIDEO, DEFAULT_PIN_PAUSE_AUDIO,
-    DEFAULT_PIN_PAUSE_VIDEO, DEFAULT_PIN_SCALING_MODE, DEFAULT_PIN_UPDATE_ENABLED,
-    DEFAULT_PIN_UPDATE_MOVE_TO_TOP, DEFAULT_PIN_UPDATE_ON_HOVER, DEFAULT_TEXT_SCALE,
-    DEFAULT_TRIGGER_KEY_AFFECT_PIN_MODE, DEFAULT_VECTOR_BACKGROUND, DEFAULT_VECTOR_SCALE,
-    DEFAULT_VIDEO_LOOP, DEFAULT_ZOOM_BACKGROUND,
+    DEFAULT_PIN_PAUSE_VIDEO, DEFAULT_PIN_SCALING_MODE, DEFAULT_PIN_START_TALL,
+    DEFAULT_PIN_UPDATE_ENABLED, DEFAULT_PIN_UPDATE_MOVE_TO_TOP, DEFAULT_PIN_UPDATE_ON_HOVER,
+    DEFAULT_TEXT_SCALE, DEFAULT_TRIGGER_KEY_AFFECT_PIN_MODE, DEFAULT_VECTOR_BACKGROUND,
+    DEFAULT_VECTOR_SCALE, DEFAULT_VIDEO_LOOP, DEFAULT_ZOOM_BACKGROUND,
 };
 
 #[derive(Debug, Clone)]
@@ -163,6 +163,11 @@ pub struct AppConfig {
     /// shown at — and one pulled wider than that comes back down to it. Off, a double-click is the
     /// move alone, which is what the switch beside this one is (see `pin_double_click_center`).
     pub pin_double_click_reset_size: bool,
+    /// Whether a pinned window opens tall: the file's own shape grown to most of the room's
+    /// height rather than the size its kind's share gives it, so a page or a film is read at a
+    /// size worth reading. It is the size a pin is *born* at; a hand that drags the window keeps
+    /// the size it chose (see `pinned_media_box` and `pin_start_tall` in the `Pin Mode` submenu).
+    pub pin_start_tall: bool,
     /// Whether a pin collapsed into its bubble holds the video it is playing where it is:
     /// on, a film is paused the moment the window becomes a bubble and started again at the
     /// second it was stopped at when the pin comes back up, and off, it plays on behind the
@@ -906,6 +911,7 @@ impl Default for AppConfig {
             pdf_auto_pin_on_hover: super::defaults::DEFAULT_PDF_AUTO_PIN_ON_HOVER,
             pdf_auto_pin_delay_ms: super::defaults::DEFAULT_PDF_AUTO_PIN_DELAY_MS,
             pin_double_click_reset_size: DEFAULT_PIN_DOUBLE_CLICK_RESET_SIZE,
+            pin_start_tall: DEFAULT_PIN_START_TALL,
             pin_pause_video: DEFAULT_PIN_PAUSE_VIDEO,
             pin_pause_audio: DEFAULT_PIN_PAUSE_AUDIO,
             pin_update_enabled: DEFAULT_PIN_UPDATE_ENABLED,

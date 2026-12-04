@@ -183,6 +183,11 @@ impl AppConfig {
         );
         ini.set(
             CONFIG_SECTION,
+            "pin_start_tall",
+            Some(self.pin_start_tall.to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
             "pin_pause_video",
             Some(self.pin_pause_video.to_string()),
         );
@@ -858,6 +863,10 @@ impl AppConfig {
         // well, rather than keeping the size a hand gave it.
         if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pin_double_click_reset_size") {
             self.pin_double_click_reset_size = value;
+        }
+        // And whether a pin opens tall rather than at the size its kind's share gives it.
+        if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pin_start_tall") {
+            self.pin_start_tall = value;
         }
         // Whether a pin collapsed into its bubble holds what is playing where it is, asked of
         // a video and a sound apart — the two switches of the kind's own `Pause on Minimize`.

@@ -621,6 +621,161 @@ fn has_pdf_header_in(bytes: &[u8]) -> bool {
         .any(|window| window == PDF_HEADER)
 }
 
+/// Which way round a two-page spread is read.
+///
+/// A bound book's page one is a right-hand page, so an even index (page one, page three, ...) sits
+/// on the right of its spread and an odd one on the left in a book read left to right; a book read
+/// right to left puts them the other way round (see [`spread_pages`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum PageOrder {
+    /// Left to right: an even-indexed page on the right, an odd one on the left.
+    Ltr,
+    /// Right to left: an even-indexed page on the left, an odd one on the right.
+    Rtl,
+}
+
+/// The two pages a spread shows for the page a preview is drawn from, as `(left, right)`.
+///
+/// The chosen page is always one of the two, on the side its own index gives it, and the page
+/// beside it is its neighbour across the binding. At the first page there is no page to its left,
+/// and at the last no page to its right, so that side is `None` and the spread is the one page
+/// lying open with the other half of the book blank.
+fn spread_pages(index: u32, page_count: u32, order: PageOrder) -> (Option<u32>, Option<u32>) {
+    let last = page_count.saturating_sub(1);
+
+    let (left, right) = if index % 2 == 0 {
+        (index.checked_sub(1), Some(index))
+    } else {
+        let next = index.checked_add(1).filter(|next| *next <= last);
+        (Some(index), next)
+    };
+
+    match order {
+        PageOrder::Ltr => (left, right),
+        PageOrder::Rtl => (right, left),
+    }
+}
+
+/// The width of the space a spread leaves between its two pages, in the box it is drawn in.
+fn spread_gutter(max_width: u32) -> u32 {
+    ((max_width as f32 * 0.015).round() as u32).clamp(4, 32)
+}
+
+/// One scale for every page of a spread, so the pages stand the same height and the pair fits the
+/// box: the smaller of what the half-width allows a page and what the height allows it.
+fn spread_scale(sizes: &[(u32, u32)], half_width: u32, max_height: u32) -> Option<f32> {
+    if half_width == 0 || max_height == 0 {
+        return None;
+    }
+
+    let mut scale = f32::INFINITY;
+    for (width, height) in sizes {
+        if *width == 0 || *height == 0 {
+            return None;
+        }
+
+        scale = scale
+            .min(half_width as f32 / *width as f32)
+            .min(max_height as f32 / *height as f32);
+    }
+
+    if scale.is_finite() && scale > 0.0 {
+        Some(scale)
+    } else {
+        None
+    }
+}
+
+/// A page the engine drew, read into the pixels a spread is composed from.
+fn drawn_page_image(page: &PdfPage, width: u32, height: u32) -> Option<image::RgbaImage> {
+    let bytes = render_page(page, width, height)?;
+
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(image_decode_limits());
+
+    Some(fit_drawn_page(reader.decode().ok()?, width, height).to_rgba8())
+}
+
+/// Two pages of a book lying open, drawn into the box the caller asks for.
+///
+/// The page the preview is drawn from (see [`book_page`]) is one of the two, on the side its index
+/// gives it for the order the caller names; the other is the page beside it across the binding.
+/// Both are drawn at one scale, so the pair stands on a common baseline, and the frame that comes
+/// back is the pair with the gutter between them and white beside a page that is shorter — the way
+/// an open book lies.
+///
+/// A spread the engine cannot draw is answered with nothing, and the caller draws the single page
+/// it always drew: a book whose neighbour will not render is still a book.
+pub fn render_book_spread(
+    path: &Path,
+    max_width: u32,
+    max_height: u32,
+    order: PageOrder,
+) -> Option<(Vec<u8>, u32, u32)> {
+    let book = book_page(path)?;
+    let document = open_document(path)?;
+    let page_count = document.PageCount().ok()?;
+
+    let (left, right) = spread_pages(book.index, page_count, order);
+    if left.is_none() && right.is_none() {
+        return None;
+    }
+
+    let both = left.is_some() && right.is_some();
+    let gutter = if both { spread_gutter(max_width) } else { 0 };
+    let half_width = if both {
+        max_width.saturating_sub(gutter) / 2
+    } else {
+        max_width
+    };
+
+    let mut opened: Vec<PdfPage> = Vec::new();
+    let mut sizes: Vec<(u32, u32)> = Vec::new();
+    for index in [left, right].into_iter().flatten() {
+        let page = document.GetPage(index).ok()?;
+        let size = page.Size().ok()?;
+        sizes.push(page_size_in_dips(size.Width, size.Height)?);
+        opened.push(page);
+    }
+
+    let scale = spread_scale(&sizes, half_width, max_height)?;
+
+    let mut pages: Vec<image::RgbaImage> = Vec::new();
+    for (page, (width, height)) in opened.iter().zip(sizes.iter()) {
+        let drawn_width = ((*width as f32 * scale).round() as u32).max(1);
+        let drawn_height = ((*height as f32 * scale).round() as u32).max(1);
+        pages.push(drawn_page_image(page, drawn_width, drawn_height)?);
+    }
+
+    let width = (pages.iter().map(|page| page.width()).sum::<u32>() + gutter)
+        .min(max_width.max(1))
+        .max(1);
+    let height = pages
+        .iter()
+        .map(|page| page.height())
+        .max()
+        .unwrap_or(1)
+        .max(1);
+
+    let mut canvas = image::RgbaImage::from_pixel(width, height, image::Rgba([255, 255, 255, 255]));
+
+    let mut x = 0u32;
+    for page in &pages {
+        let y = (height - page.height()) / 2;
+        for (px, py, pixel) in page.enumerate_pixels() {
+            let (cx, cy) = (px + x, py + y);
+            if cx < width && cy < height {
+                canvas.put_pixel(cx, cy, *pixel);
+            }
+        }
+        x += page.width() + gutter;
+    }
+
+    Some((opaque_bgra(canvas.as_raw()), width, height))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

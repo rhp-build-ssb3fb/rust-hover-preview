@@ -37,6 +37,18 @@ pub(crate) fn pin_two_page_spread() -> bool {
         .pin_two_page_spread
 }
 
+/// Whether a pin's chrome is laid out right to left, as the configuration has it (see
+/// `Pin Mode -> Right-to-Left Layout` and `pin_rtl_layout`).
+///
+/// One field under the lock rather than a whole `snapshot()`: the caption asks it on every paint, the
+/// way it asks `pin_click_outside_dismiss` for the pin button's own state.
+pub(crate) fn pin_rtl_layout() -> bool {
+    crate::CONFIG
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .pin_rtl_layout
+}
+
 /// Which way round a two-page spread is read, resolved: the configuration's choice, and for `Auto`
 /// the direction this Windows is read in.
 ///

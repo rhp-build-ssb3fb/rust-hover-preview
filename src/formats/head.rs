@@ -153,6 +153,7 @@ pub(crate) struct Facts {
     key: Key,
     attributes: u32,
     is_file: bool,
+    is_dir: bool,
 }
 
 impl Facts {
@@ -164,6 +165,7 @@ impl Facts {
             key: Key::of_metadata(path, &metadata),
             attributes: metadata.file_attributes(),
             is_file: metadata.is_file(),
+            is_dir: metadata.is_dir(),
         })
     }
 
@@ -181,6 +183,14 @@ impl Facts {
     /// Whether the entry is a file rather than a directory or a device.
     pub(crate) fn is_file(&self) -> bool {
         self.is_file
+    }
+
+    /// Whether the entry is a folder, which is a hover's subject in its own right: what a folder's
+    /// preview is drawn from is the folder's own listing rather than the content of a file, so the
+    /// questions asked of a file's bytes have no answer here and are not asked (see
+    /// `readers::folder_listing` and `MediaType::Folder`).
+    pub(crate) fn is_dir(&self) -> bool {
+        self.is_dir
     }
 
     /// How long the file was when its entry was read, which is what a format whose signature is

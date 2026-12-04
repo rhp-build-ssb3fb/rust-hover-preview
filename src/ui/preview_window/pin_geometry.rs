@@ -755,6 +755,10 @@ pub(super) unsafe fn pin_command_request(
                 toggle_pin_maximized(request);
                 None
             }
+            PinCommand::Fullscreen => {
+                toggle_pin_maximized(request);
+                None
+            }
             PinCommand::ResetSize => {
                 reset_pinned_size(request);
                 None

@@ -162,6 +162,7 @@ pub(super) fn hook_pin_key_command(command: u8) -> Option<PinCommand> {
         13 => Some(PinCommand::ToggleMute),
         14 => Some(PinCommand::SpeedDown),
         15 => Some(PinCommand::SpeedUp),
+        16 => Some(PinCommand::Fullscreen),
         _ => None,
     }
 }

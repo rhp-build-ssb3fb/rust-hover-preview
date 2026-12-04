@@ -395,6 +395,16 @@ pub(crate) enum PinCommand {
     /// `collapse_pin_to_at`).
     MinimizeToAt(PinMinimizeTo, (i32, i32)),
     Maximize,
+    /// The window filling the screen it stands on, and back to the box it stood at: what `F`
+    /// asks for while the pin is the window the user is in, and what the transport bar's own
+    /// fullscreen button will ask for.
+    ///
+    /// **The same two boxes the caption's maximize toggles between** (see
+    /// `toggle_pin_maximized`), reached by a key of its own so that a film or a picture can be
+    /// watched whole from the keyboard. A command of its own rather than `Maximize` for the
+    /// reason `PreviousFile` is a command of its own rather than `Previous`: the key table counts
+    /// one number per key, and two keys cannot share one number.
+    Fullscreen,
     /// The window carried to the display beside the one it stands on, its own width and height kept to the
     /// pixel: what `Win`+`Shift`+`Left`/`Right` asks for while the pin is the window the user is in (see
     /// `key_input::pin_win_chord` and `carry_pinned_window_to_the_display_beside`).

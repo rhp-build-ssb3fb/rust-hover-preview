@@ -405,6 +405,17 @@ pub(crate) fn toggle_preview_enabled() {
         "preview shortcut: previews {}",
         if enabled { "on" } else { "off" }
     ));
+    // And the tray says it out loud. The `Enable Preview` row carries a checkmark, but a hand on the
+    // shortcut is looking at the listing rather than at a menu it never opened, and a switch that answers
+    // nothing visible is a switch the user presses again to see whether it took.
+    crate::shell::tray::show_a_notice(
+        "Rust Hover Preview",
+        if enabled {
+            "Previews on (F7)"
+        } else {
+            "Previews off (F7)"
+        },
+    );
 }
 
 /// Whether the app asks GitHub for a newer release on its own: the `System → Check

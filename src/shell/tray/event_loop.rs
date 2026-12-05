@@ -115,7 +115,8 @@ use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW,
+    Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
+    NIM_MODIFY, NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, KillTimer, PostMessageW,
@@ -884,6 +885,43 @@ unsafe fn add_tray_icon(hwnd: HWND) -> bool {
     nid.szTip[..len].copy_from_slice(&tip_wide[..len]);
 
     Shell_NotifyIconW(NIM_ADD, &nid).as_bool()
+}
+
+/// Write `text` into one of the fixed wide buffers the shell reads, terminated: a notice longer than the
+/// buffer is cut rather than left unterminated, and the terminator always lands inside it.
+fn copy_wide(text: &str, into: &mut [u16]) {
+    let mut units: Vec<u16> = text.encode_utf16().collect();
+    units.truncate(into.len().saturating_sub(1));
+    into[..units.len()].copy_from_slice(&units);
+    into[units.len()] = 0;
+}
+
+/// Say something in the tray's own voice: a notice beside the icon, titled, drawn by the shell as a
+/// notification.
+///
+/// **It is how a switch turned from the keyboard answers a hand that is nowhere near the menu.** The
+/// `Enable Preview` row shows its own checkmark, but a key pressed over a listing has no menu on screen to
+/// show it, and a hand that cannot see the state it just set presses the key again (see
+/// `toggles::toggle_preview_enabled`). Best effort throughout: a tray that is not up, or a Windows that
+/// drops notices, leaves the switch itself exactly as it was — the setting is written before this is
+/// called, and nothing here reads it back.
+pub(crate) fn show_a_notice(title: &str, body: &str) {
+    let hwnd = HWND(TRAY_HWND.load(Ordering::Acquire) as *mut core::ffi::c_void);
+    if hwnd.is_invalid() {
+        return;
+    }
+
+    let mut nid = NOTIFYICONDATAW {
+        cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+        hWnd: hwnd,
+        uID: 1,
+        uFlags: NIF_INFO,
+        dwInfoFlags: NIIF_INFO,
+        ..Default::default()
+    };
+    copy_wide(title, &mut nid.szInfoTitle);
+    copy_wide(body, &mut nid.szInfo);
+    let _ = unsafe { Shell_NotifyIconW(NIM_MODIFY, &nid) };
 }
 
 unsafe fn remove_tray_icon(hwnd: HWND) {

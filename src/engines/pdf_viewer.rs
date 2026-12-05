@@ -1134,6 +1134,19 @@ pub(crate) fn pdf_full_mode() -> bool {
         .unwrap_or(true)
 }
 
+/// Whether a pinned document is handed to Chromium's viewer at all: `PDF -> Pin Mode -> Full Mode` on
+/// **and** the two-page spread off.
+///
+/// A spread is this app's own drawing of a book — two pages laid open across a gutter — and a
+/// browser's viewer cannot be told to lay one open. So the configuration that asks for a spread asks
+/// for this app's page, and the viewer is the answer only where no spread is asked for. Every road
+/// that asks whether the band belongs to Chromium asks it here, so a pin cannot hand the document to
+/// one side and paint the other (see `pin_two_page_spread` and
+/// `readers::pdf_preview::render_book_spread`).
+pub(crate) fn a_pin_hands_the_document_over() -> bool {
+    pdf_full_mode() && !crate::config::pin_two_page_spread()
+}
+
 /// Whether a walk from the document a pin is showing to the document it is about to show is a
 /// navigation of the browser standing in the band rather than a browser taken down and another
 /// begun — which is the whole of what makes a step of a walk read as one document replacing another
@@ -1153,7 +1166,7 @@ pub(crate) fn a_walk_between_documents_keeps_the_viewer(showing: &Path, coming: 
 /// Read where a walk asks whether its browser is kept and where a pinned document's frame is worked
 /// out, and nowhere else.
 pub(crate) fn chromium_draws(path: &Path) -> bool {
-    pdf_full_mode() && crate::readers::pdf_preview::is_pdf_file(path)
+    a_pin_hands_the_document_over() && crate::readers::pdf_preview::is_pdf_file(path)
 }
 
 /// Whether a placement is owed for this pin's band rather than one already made — the one question the

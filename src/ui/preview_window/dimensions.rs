@@ -1,6 +1,7 @@
 //! How big a file wants to be: every box and dimension question, the room a preview has to
 //! fit into, and the size a renderer is asked for at the scale of the display.
 
+use super::pin_trace::note_pin_trace;
 use super::*;
 use crate::text::text_paint::TextMetrics;
 
@@ -814,6 +815,24 @@ pub(super) fn media_dimensions_of(
     bounds: ScreenBounds,
     dpi: u32,
 ) -> Option<(u32, u32)> {
+    // **A folder is the page of what it holds, and it is measured as an archive's table is.** Its own
+    // directory read is what the page is drawn from, and the measure is what a hover is placed by: a
+    // page measured out of a listing nothing has read is no measure at all, and a hover with no box is
+    // a hover that never appears (see `readers::folder_listing` and `archive_box_off_the_tick`).
+    //
+    // It is asked before the file's content is, because a folder has no content to ask about: there is
+    // no extension to name it and no bytes of its own to read.
+    if path.is_dir() {
+        crate::readers::folder_listing::remember(path);
+        let page = archive_box_off_the_tick(path, bounds, dpi);
+        match page {
+            Some((width, height)) => {
+                note_pin_trace!("box: folder {} is a page {width}x{height}", path.display())
+            }
+            None => note_pin_trace!("box: folder {} has no page", path.display()),
+        }
+        return page;
+    }
     // What the file's own bytes say it is comes first, as it does for the loader that draws
     // it and for the share it is laid out at: a `.txt` whose bytes are a picture is measured
     // as the picture it is rather than read as a page of text it is not — which for a file

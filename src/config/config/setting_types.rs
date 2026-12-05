@@ -1072,8 +1072,14 @@ pub const DEFAULT_PIN_PAGE_ORDER: PinPageOrder = PinPageOrder::Auto;
 
 /// Whether a book is shown as two pages lying open rather than one page at a time: on, the page a
 /// preview is drawn from is shown beside its neighbour across the binding, in the order
-/// `pin_page_order` names. Off, a book is one page, which is what this app has always shown.
-pub const DEFAULT_PIN_TWO_PAGE_SPREAD: bool = false;
+/// `pin_page_order` names. Off, a book is one page, which is what this app showed before the spread
+/// existed.
+///
+/// **On by default**, because a viewer of documents is expected to open a book as a book: the setting
+/// is the way out of the spread for a reader who wants one page at a time rather than the way in. A
+/// pinned PDF is drawn by this app rather than handed to the browser's viewer for as long as it is on
+/// (see `engines::pdf_viewer::a_pin_hands_the_document_over`).
+pub const DEFAULT_PIN_TWO_PAGE_SPREAD: bool = true;
 
 /// Whether a pin's chrome is laid out right to left: the caption's buttons against the left edge with
 /// the close button outermost there, the **Read only** pill beside them, and the name reading from

@@ -1857,6 +1857,15 @@ fn dismiss_custom_preview(
 /// A test that presses a button of the pin's own calls this rather than the loop, because what it drives
 /// is the queue the loop drains: the press asks for the flip, and this side of the seam is what flips.
 pub(crate) fn answer_what_the_preview_side_asked() {
+    // A press of the preview shortcut, counted by the keyboard hook. The preview side drains these on its
+    // own tick as well, but that tick is a preview's tick: a run with nothing hovered has no tick handing
+    // the press on, and a key that answers only while something is hovered is not a key the user can use
+    // (see `key_input::key_hook_proc`). The count is taken rather than read, so whichever side reaches it
+    // first flips the switch and the other finds nothing: one press, one flip, whichever surface is up.
+    for _ in 0..crate::app::seam::take_preview_toggle_presses() {
+        crate::shell::tray::toggle_preview_enabled();
+    }
+
     for message in crate::app::seam::take_tray_messages() {
         match message {
             crate::app::seam::TrayMessage::TogglePinAlwaysOnTop => {

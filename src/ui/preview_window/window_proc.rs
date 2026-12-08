@@ -668,6 +668,25 @@ pub(super) unsafe extern "system" fn window_proc(
         }
         WM_LBUTTONDOWN => {
             let (x, y) = message_point(lparam);
+            // **A press on one of a document's marks is the mark's**, and it is answered before
+            // anything else the window does with a press: the marks are drawn over the page in this
+            // window's own frame (see `hover_band`), and the window has no keyboard, so the press is
+            // the only way they are ever reached. A press anywhere else on the page falls through to
+            // the arms below, and a pinned window's press is never asked this at all.
+            if !pinned() && super::hover_page::showing_a_document() {
+                let mut client = windows::Win32::Foundation::RECT::default();
+                if windows::Win32::UI::WindowsAndMessaging::GetClientRect(hwnd, &mut client).is_ok()
+                {
+                    let band = super::hover_band::boxes(
+                        client.right - client.left,
+                        client.bottom - client.top,
+                    );
+                    if let Some(mark) = super::hover_band::mark_at(&band, x, y) {
+                        super::hover_band::press(mark);
+                        return LRESULT(0);
+                    }
+                }
+            }
             // The point on the screen the press landed at, which is what the card's menu is
             // asked in: its panels are drawn in a window of their own over the screen rather
             // than inside this one (see `pin_menu_window`).

@@ -77,3 +77,4 @@ jobs:
 # rebuild trigger 2026-12-08 f: the capture harness names its own imports
 # rebuild trigger 2026-12-08 g: a compile error prints itself and nothing else
 # rebuild trigger 2026-12-08 h: the cache key's fields are inside the key
+# rebuild trigger 2026-12-08 i: ink is counted as anything darker than paper

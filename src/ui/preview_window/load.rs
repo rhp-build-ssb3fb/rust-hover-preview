@@ -1312,6 +1312,93 @@ mod pdf_hover_tests {
             two_pages.pixels != left_to_right.pixels,
             "a spread read right to left is not the one read left to right"
         );
+
+        // **And a wheel over the hover turns the page of the document it shows.** The window a hover
+        // is drawn in is `WS_EX_NOACTIVATE`, so no key reaches it and the wheel is the one control a
+        // hand has over a hover that is not pinned. What is proved here is the whole road: the
+        // message through the window procedure this app answers, the page it moves, and the frame
+        // the loader makes of that page, drawn by the app's own composition into a window and
+        // captured — a picture of the page a hand would be looking at.
+        let _page_one = super::super::hover_page::ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        super::super::hover_page::note_shown(&path);
+
+        let first_page = load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
+            .expect("the page the hover opens on");
+        let first = &first_page.frames[0];
+        assert_eq!(
+            super::super::hover_page::page_for(&path),
+            0,
+            "a document opens at its first page"
+        );
+
+        register_the_capture_class();
+        let wheel_window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("RHP_PDF_CAPTURE"),
+                w!(""),
+                WS_POPUP,
+                -4000,
+                -4000,
+                200,
+                200,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("a window to send the wheel to");
+
+        let opens_before = pdf_preview::opens_of(&path);
+        unsafe {
+            super::super::window_proc(
+                wheel_window,
+                windows::Win32::UI::WindowsAndMessaging::WM_MOUSEWHEEL,
+                WPARAM(120usize << 16),
+                LPARAM(0),
+            );
+        }
+        assert_eq!(
+            super::super::hover_page::page_for(&path),
+            1,
+            "the wheel turned the page of the document on screen"
+        );
+
+        let turn = std::time::Instant::now();
+        let second_page = load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
+            .expect("the page the wheel turned to");
+        let turn = turn.elapsed();
+        let second = &second_page.frames[0];
+        assert_eq!(
+            pdf_preview::opens_of(&path),
+            opens_before,
+            "the page the wheel turned to was drawn from the document already open"
+        );
+        assert!(
+            second.pixels != first.pixels,
+            "the page the wheel turned to is not the page before it"
+        );
+        let (width, height) = capture(
+            &second.pixels,
+            second.width,
+            second.height,
+            "pdf-hover-page-two.png",
+        )
+        .expect("a window of the page the wheel turned to");
+        println!(
+            "PDF hover page turn: {} by {}, {}, drawn in {turn:?}",
+            width,
+            height,
+            shots.join("pdf-hover-page-two.png").display()
+        );
+
+        unsafe {
+            let _ = DestroyWindow(wheel_window);
+        }
+        super::super::hover_page::forget();
     }
 
     /// **A page turn is a render of the document already open, not a second parse of the file.**
@@ -1321,7 +1408,7 @@ mod pdf_hover_tests {
     /// from. Proved by counting the opens rather than by timing, because a tiny document's parse is
     /// not slower than its render, and what is being promised is that the file is not read again.
     #[test]
-    fn a_page_turn_does_not_open_the_document_again() {
+    fn pdf_hover_page_turn_does_not_open_the_document_again() {
         let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
 
         let folder = std::env::temp_dir().join("rust-hover-preview-pdf-turn");

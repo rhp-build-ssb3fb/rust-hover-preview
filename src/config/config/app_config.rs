@@ -14,6 +14,7 @@ use super::defaults::{
     DEFAULT_HOVER_DELAY_MS, DEFAULT_IMAGE_CACHE_MB, DEFAULT_IMAGE_DISK_CACHE_MB, DEFAULT_MPV_PATH,
     DEFAULT_NORMALIZE_VIDEO_VOLUME, DEFAULT_NORMALIZE_VOLUME, DEFAULT_OFFICE_ENGINE,
     DEFAULT_OTHERS_CACHE_MB, DEFAULT_PDF_AUTOFOCUS, DEFAULT_PDF_FULL_MODE,
+    DEFAULT_PDF_RIGHT_TO_LEFT, DEFAULT_PDF_TWO_PAGE,
     DEFAULT_PIN_ZOOM_BOUNCE_GATE, DEFAULT_PIN_ZOOM_BOUNCE_MS, DEFAULT_PIN_ZOOM_BOUNCE_POWER,
     DEFAULT_PIN_ZOOM_BOUNCE_SPEED_MS, DEFAULT_PREVIEW_SCALE_PERCENT, DEFAULT_Q_DIR_PREVIEWS,
     DEFAULT_REMEMBER_AUDIO_VOLUME, DEFAULT_REMEMBER_VIDEO_VOLUME, DEFAULT_RENDER_HTML,
@@ -784,6 +785,22 @@ pub struct AppConfig {
     /// `the_bands_pdf_viewer_is_owed`), so a row moved under a pin that is up takes effect on the
     /// tick that follows it rather than at the next take-up.
     pub pdf_full_mode: bool,
+    /// Whether a document is drawn two pages at a time — `Preview Settings -> PDF -> Two Page`, and
+    /// it is about the *drawing* rather than about the pin: a hovered document is a spread and so is
+    /// a pinned one (see `DEFAULT_PDF_TWO_PAGE`).
+    ///
+    /// **On, the page and the one after it are drawn side by side**, each in half the room the
+    /// layout planned, by this app (see `readers::pdf_preview::render_spread`). A spread is not
+    /// something Chromium's viewer draws, so the row also takes a pinned document back out of the
+    /// browser's hands: `Full Mode` on with this row on is this app's own drawing in the pin's band
+    /// (see `engines::pdf_viewer::chromium_draws`).
+    pub pdf_two_page: bool,
+    /// Which way a two-page document is read — `Preview Settings -> PDF -> Two Page -> Right to
+    /// Left`, and it is read only where a spread is drawn (see `DEFAULT_PDF_RIGHT_TO_LEFT`).
+    ///
+    /// **On, the page the reader comes to first is the right-hand one**, so pages 2 and 3 stand as
+    /// page 3 on the left and page 2 on the right. **Off, it is the left-hand one.**
+    pub pdf_right_to_left: bool,
     /// Master switch for custom preview presets; false bypasses all presets so built-in previewers handle files.
     pub custom_preview_enabled: bool,
     /// Extensions previewed as images, already normalized for lookup.
@@ -994,6 +1011,8 @@ impl Default for AppConfig {
             text_dont_preview_secrets: DEFAULT_TEXT_DONT_PREVIEW_SECRETS,
             pdf_autofocus: DEFAULT_PDF_AUTOFOCUS,
             pdf_full_mode: DEFAULT_PDF_FULL_MODE,
+            pdf_two_page: DEFAULT_PDF_TWO_PAGE,
+            pdf_right_to_left: DEFAULT_PDF_RIGHT_TO_LEFT,
             custom_preview_enabled: DEFAULT_CUSTOM_PREVIEW_ENABLED,
             custom_presets: Vec::new(),
             image_extensions: Vec::new(),

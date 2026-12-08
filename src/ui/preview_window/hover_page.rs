@@ -64,6 +64,21 @@ pub(super) fn forget() {
 /// that is not a document turns nothing, and the frame is not built again for it: a file that is not
 /// a document answers no page count, which is the one question asked here of what is on screen.
 pub(super) fn turn(delta: i16) -> bool {
+    turn_the_page(if delta > 0 { -1 } else { 1 })
+}
+
+/// Whether a document is the thing on screen, which is what makes a mark on the hover a control
+/// rather than a shape drawn over a picture (see `hover_band`).
+pub(super) fn showing_a_document() -> bool {
+    ON_A_PAGE
+        .lock()
+        .map(|held| held.is_some())
+        .unwrap_or(false)
+}
+
+/// Turn the page of the document on screen by `step`: the page before at a negative step, the page
+/// after at a positive one. Answers whether the page moved.
+pub(super) fn turn_the_page(step: i32) -> bool {
     let Some((path, page)) = ON_A_PAGE.lock().ok().and_then(|held| held.clone()) else {
         return false;
     };
@@ -73,7 +88,6 @@ pub(super) fn turn(delta: i16) -> bool {
     };
 
     let two_page = crate::engines::pdf_viewer::pdf_two_page();
-    let step = if delta > 0 { -1 } else { 1 };
     let next = pdf_preview::turned_page(page, step, count, two_page);
     if next == page {
         return false;

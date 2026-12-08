@@ -127,6 +127,110 @@ pub fn read(path: &Path) -> Option<Document> {
     parse(&xml)
 }
 
+/// The first part of a document this editor would not put back, in words a person can read, or
+/// nothing where the document is one it carries whole.
+///
+/// **This is the gate the editor opens behind, and it is strict on purpose.** The model keeps
+/// paragraphs, their runs, bold, italic and underline, where a paragraph sits and which way it
+/// reads, and every other part of the package byte for byte — so anything in the body outside that
+/// list is something saving the document would silently drop. A document is refused rather than
+/// damaged: the file is left exactly as it was, and this sentence is what the user is told.
+pub fn refusal(path: &Path) -> Option<&'static str> {
+    let bytes = read_part(path, DOCUMENT_PART)?;
+    let xml = String::from_utf8(bytes).ok()?;
+    let document = Xml::parse(&xml).ok()?;
+    let body = document.descendants().find(|node| {
+        node.is_element()
+            && node.tag_name().name() == "body"
+            && node.tag_name().namespace() == Some(W_NS)
+    })?;
+
+    for node in body.children().filter(Node::is_element) {
+        match node.tag_name().name() {
+            "p" => {
+                if let Some(reason) = what_a_paragraph_cannot_carry(&node) {
+                    return Some(reason);
+                }
+            }
+            // The page the body is laid out on, kept as it stands (see `parse`).
+            "sectPr" => {}
+            "tbl" => return Some("a table"),
+            _ => return Some("something in the body that is not text"),
+        }
+    }
+
+    None
+}
+
+/// What a paragraph holds that this model would drop when it writes the document back.
+fn what_a_paragraph_cannot_carry(node: &Node) -> Option<&'static str> {
+    for child in node.children().filter(Node::is_element) {
+        match child.tag_name().name() {
+            "pPr" => {
+                for property in child.children().filter(Node::is_element) {
+                    match property.tag_name().name() {
+                        "jc" | "bidi" => {}
+                        "pStyle" => {
+                            return Some("a paragraph style, such as a heading or a quoted line")
+                        }
+                        "numPr" => return Some("a numbered or bulleted list"),
+                        _ => {
+                            return Some(
+                                "paragraph spacing, indentation or borders this editor does not \
+                                 carry",
+                            )
+                        }
+                    }
+                }
+            }
+            "r" => {
+                if let Some(reason) = what_a_run_cannot_carry(&child) {
+                    return Some(reason);
+                }
+            }
+            "hyperlink" => return Some("a hyperlink"),
+            "bookmarkStart" | "bookmarkEnd" => return Some("a bookmark"),
+            "ins" | "del" => return Some("a tracked change"),
+            "fldSimple" => return Some("a field"),
+            "proofErr" | "lastRenderedPageBreak" | "commentRangeStart" | "commentRangeEnd" => {}
+            _ => return Some("something in a paragraph that is not text"),
+        }
+    }
+
+    None
+}
+
+/// What a run holds that this model would drop when it writes the document back.
+fn what_a_run_cannot_carry(node: &Node) -> Option<&'static str> {
+    for child in node.children().filter(Node::is_element) {
+        match child.tag_name().name() {
+            "rPr" => {
+                for property in child.children().filter(Node::is_element) {
+                    match property.tag_name().name() {
+                        "b" | "i" | "u" => {}
+                        _ => {
+                            return Some(
+                                "character formatting beyond bold, italic and underline, such as \
+                                 a colour, a size or a font",
+                            )
+                        }
+                    }
+                }
+            }
+            "t" => {}
+            "footnoteReference" | "endnoteReference" => return Some("a footnote or an endnote"),
+            "br" => return Some("a line break"),
+            "tab" => return Some("a tab"),
+            "drawing" | "pict" => return Some("a picture"),
+            "fldChar" | "instrText" => return Some("a field"),
+            "noProof" | "lastRenderedPageBreak" => {}
+            _ => return Some("something in a run that is not text"),
+        }
+    }
+
+    None
+}
+
 /// Save `document` into the package at `path`, copying every part that is not the one written.
 pub fn write(path: &Path, document: &Document) -> Option<()> {
     let xml = format!(
@@ -380,6 +484,62 @@ mod tests {
          <w:r><w:t xml:space=\"preserve\"> and the rest</w:t></w:r></w:p>\
          <w:p><w:r><w:rPr><w:u w:val=\"single\"/></w:rPr><w:t>Second paragraph</w:t></w:r></w:p>"
             .to_string()
+    }
+
+    /// **A document this editor would damage is refused by name, and the file is left as it was.**
+    ///
+    /// The model carries paragraphs, their runs, bold, italic and underline, where a paragraph sits
+    /// and which way it reads, and every other part of the package byte for byte — so a heading, a
+    /// table, a footnote or a coloured run in the body is something the save would drop. Each is a
+    /// refusal with a sentence the user can be told, and the package on disk is the proof that
+    /// nothing was written.
+    #[test]
+    fn a_document_this_editor_would_damage_is_refused_and_left_as_it_was() {
+        for (name, body, expected) in [
+            (
+                "refused-heading.docx",
+                "<w:p><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>\
+                 <w:r><w:t>Chapter one</w:t></w:r></w:p>",
+                "a paragraph style, such as a heading or a quoted line",
+            ),
+            (
+                "refused-table.docx",
+                "<w:p><w:r><w:t>Before the table</w:t></w:r></w:p>\
+                 <w:tbl><w:tr><w:tc><w:p><w:r><w:t>a cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>",
+                "a table",
+            ),
+            (
+                "refused-footnote.docx",
+                "<w:p><w:r><w:t>Text</w:t></w:r>\
+                 <w:r><w:footnoteReference w:id=\"1\"/></w:r></w:p>",
+                "a footnote or an endnote",
+            ),
+            (
+                "refused-colour.docx",
+                "<w:p><w:r><w:rPr><w:color w:val=\"FF0000\"/></w:rPr><w:t>Red</w:t></w:r></w:p>",
+                "character formatting beyond bold, italic and underline, such as a colour, a size \
+                 or a font",
+            ),
+            (
+                "refused-hyperlink.docx",
+                "<w:p><w:hyperlink w:anchor=\"top\"><w:r><w:t>a link</w:t></w:r></w:hyperlink></w:p>",
+                "a hyperlink",
+            ),
+        ] {
+            let (path, _folder) = a_document_of(name, body);
+            let before = std::fs::read(&path).expect("the package as it was written");
+
+            assert_eq!(
+                refusal(&path),
+                Some(expected),
+                "{name} is refused for what it holds"
+            );
+            assert_eq!(
+                std::fs::read(&path).expect("the package after the refusal"),
+                before,
+                "{name} was not written to"
+            );
+        }
     }
 
     /// What the document says, and how it says it: the paragraphs, the runs, the properties of each

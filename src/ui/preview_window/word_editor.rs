@@ -51,6 +51,13 @@ impl WordEditor {
     /// app can carry faithfully, which is the same answer `docx_text::read` gives and the reason a
     /// table-bearing document is refused rather than silently flattened.
     pub(crate) fn open(path: &Path) -> Option<Self> {
+        // A document this editor would damage is one it does not open at all: the save writes the
+        // body back from this model, so anything the model does not hold is gone. What it holds is
+        // the list `docx_text::refusal` refuses on, and the window says that sentence out loud.
+        if docx_text::refusal(path).is_some() {
+            return None;
+        }
+
         let document = docx_text::read(path)?;
         Some(Self {
             path: path.to_path_buf(),

@@ -76,3 +76,4 @@ jobs:
 # rebuild trigger 2026-12-08 e: a Word document read, edited and written back
 # rebuild trigger 2026-12-08 f: the capture harness names its own imports
 # rebuild trigger 2026-12-08 g: a compile error prints itself and nothing else
+# rebuild trigger 2026-12-08 h: the cache key's fields are inside the key

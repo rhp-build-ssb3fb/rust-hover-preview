@@ -39,6 +39,7 @@ pub(super) fn load_static_image(
             height: target_height,
             page: 0,
             spread: false,
+            right_to_left: false,
         }
     });
 
@@ -165,6 +166,7 @@ pub(super) fn load_design_preview(
         height: target_height,
         page: 0,
         spread: false,
+        right_to_left: false,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -230,6 +232,7 @@ pub(super) fn load_engine_page(
         height: target_height,
         page: 0,
         spread: false,
+        right_to_left: false,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -309,6 +312,7 @@ pub(super) fn load_book_page(
         height: target_height,
         page: 0,
         spread: false,
+        right_to_left: false,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -401,6 +405,7 @@ pub(super) fn load_magick_picture(
                 height: target_height,
                 page: 0,
                 spread: false,
+                right_to_left: false,
             })
         }
         // A file the engine has developed nothing for is a file with no size to key a frame
@@ -513,6 +518,7 @@ pub(super) fn load_vector_preview(
         height: target_height,
         page: 0,
         spread: false,
+        right_to_left: false,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -578,6 +584,7 @@ pub(super) fn load_pdf_first_page(
         height: target_height,
         page: 0,
         spread: two_page,
+        right_to_left: two_page && right_to_left,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -1294,4 +1301,4 @@ mod pdf_hover_tests {
         );
     }
 
-}
+        }

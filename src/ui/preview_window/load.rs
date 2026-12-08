@@ -1417,6 +1417,100 @@ mod pdf_hover_tests {
         unsafe {
             let _ = DestroyWindow(wheel_window);
         }
+
+        // **The two marks are drawn over the page, and a press on one turns the setting it stands
+        // for.** The marks are this app's own drawing over the frame this app composed (see
+        // `hover_band`), and the press goes through the window procedure this app answers: what
+        // follows is the picture a hand would be looking at, and the change the press makes.
+        let band = super::super::hover_band::boxes(second.width as i32, second.height as i32);
+        let mut off = second.pixels.clone();
+        super::super::hover_band::draw(
+            &mut off,
+            second.width as i32,
+            second.height as i32,
+            false,
+            false,
+        );
+        let (width, height) = capture(
+            &off,
+            second.width,
+            second.height,
+            "pdf-hover-marks-off.png",
+        )
+        .expect("a window of the page with its marks");
+        println!(
+            "PDF hover marks, both off: {width} by {height}, {}",
+            shots.join("pdf-hover-marks-off.png").display()
+        );
+
+        // A window of the frame's own size, because a press is read against the frame it landed in.
+        let marks_window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                w!("RHP_PDF_CAPTURE"),
+                w!(""),
+                WS_POPUP,
+                -4000,
+                -4000,
+                second.width as i32,
+                second.height as i32,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("a window of the page");
+
+        let (mark_x, mark_y) = (
+            (band.two_page.0 + band.two_page.2) / 2,
+            (band.two_page.1 + band.two_page.3) / 2,
+        );
+        unsafe {
+            super::super::window_proc(
+                marks_window,
+                windows::Win32::UI::WindowsAndMessaging::WM_LBUTTONDOWN,
+                WPARAM(0),
+                LPARAM(((mark_y as isize) << 16) | (mark_x as isize & 0xffff)),
+            );
+        }
+        assert!(
+            crate::engines::pdf_viewer::pdf_two_page(),
+            "the press on the Two Page mark turned the setting on"
+        );
+
+        let mut lit = second.pixels.clone();
+        super::super::hover_band::draw(
+            &mut lit,
+            second.width as i32,
+            second.height as i32,
+            true,
+            false,
+        );
+        assert!(
+            lit != off,
+            "a mark that is on is not the same picture as one that is off"
+        );
+        let (width, height) = capture(
+            &lit,
+            second.width,
+            second.height,
+            "pdf-hover-marks-on.png",
+        )
+        .expect("a window of the page with its mark lit");
+        println!(
+            "PDF hover marks, Two Page on: {width} by {height}, {}",
+            shots.join("pdf-hover-marks-on.png").display()
+        );
+
+        // The setting is put back, because the tests of one binary share it.
+        if let Ok(mut config) = crate::CONFIG.lock() {
+            config.pdf_two_page = false;
+            config.pdf_right_to_left = false;
+        }
+        unsafe {
+            let _ = DestroyWindow(marks_window);
+        }
         super::super::hover_page::forget();
     }
 

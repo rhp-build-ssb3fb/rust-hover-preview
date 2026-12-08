@@ -1222,6 +1222,36 @@ mod pdf_hover_tests {
             shots.join("pdf-hover-window.png").display()
         );
 
+        // The same document as a two-page spread read the ordinary way, which is the band a pinned
+        // document shows with `PDF -> Two Page` on and `Right to Left` off. Both directions are
+        // captured, because a spread drawn in the wrong order is a picture someone can see rather
+        // than a setting someone has to trust.
+        if let Ok(mut config) = crate::CONFIG.lock() {
+            config.pdf_two_page = true;
+            config.pdf_right_to_left = false;
+        }
+
+        let spread_left_to_right = load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
+            .expect("the spread a pinned document shows left to right");
+
+        if let Ok(mut config) = crate::CONFIG.lock() {
+            config.pdf_two_page = false;
+            config.pdf_right_to_left = false;
+        }
+
+        let left_to_right = &spread_left_to_right.frames[0];
+        let (width, height) = capture(
+            &left_to_right.pixels,
+            left_to_right.width,
+            left_to_right.height,
+            "pdf-pin-spread-left-to-right.png",
+        )
+        .expect("a window of the spread read left to right");
+        println!(
+            "PDF hover spread, left to right: {width} by {height}, {}",
+            shots.join("pdf-pin-spread-left-to-right.png").display()
+        );
+
         // And the same document as a two-page spread read right to left, which is the band a pinned
         // document shows with `PDF -> Two Page` and `Right to Left` on.
         if let Ok(mut config) = crate::CONFIG.lock() {
@@ -1254,6 +1284,13 @@ mod pdf_hover_tests {
         println!(
             "PDF hover spread, right to left: {width} by {height}, {}",
             shots.join("pdf-pin-spread-right-to-left.png").display()
+        );
+
+        // The setting is the order the two pages are drawn in, so the two pictures are not the same
+        // picture: a spread read the other way round has the other page on the left.
+        assert!(
+            two_pages.pixels != left_to_right.pixels,
+            "a spread read right to left is not the one read left to right"
         );
     }
 

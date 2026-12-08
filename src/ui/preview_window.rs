@@ -109,6 +109,7 @@ mod f3d_player;
 mod ffplay_window;
 mod film_surface;
 mod hover_facts;
+mod hover_band;
 mod hover_film_host;
 mod hover_page;
 mod hover_session;

@@ -126,3 +126,4 @@ jobs:
 # rebuild trigger 2026-12-08 r: a spread's direction is part of its frame
 # rebuild trigger 2026-12-08 s: the capture test owns the configuration while it draws
 # rebuild trigger 2026-12-08 t: the release carries a portable zip
+# rebuild trigger 2026-12-08 u: a document the editor would damage is refused

@@ -29,7 +29,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LoadCursorW, PostQuitMessage, RegisterClassExW, SetForegroundWindow, ShowWindow,
     TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WNDCLASS_STYLES, WS_CAPTION,
     WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
-    WS_THICKFRAME, WS_VISIBLE, IDC_ARROW, MSG, SW_SHOW, WM_CHAR, WM_CLOSE, WM_DESTROY,
+    MB_ICONINFORMATION, MB_OK, MessageBoxW, WS_THICKFRAME, WS_VISIBLE, IDC_ARROW, MSG, SW_SHOW,
+    WM_CHAR, WM_CLOSE, WM_DESTROY,
     WM_ERASEBKGND, WM_KEYDOWN, WM_PAINT, WM_PRINT, WM_PRINTCLIENT,
 };
 
@@ -82,6 +83,11 @@ pub(super) fn an_editor_is_open() -> bool {
 
 fn run(path: &Path) {
     let Some(editor) = WordEditor::open(path) else {
+        // Nothing is opened, and the reason is said rather than swallowed: a document this editor
+        // would damage is refused by name (see `docx_text::refusal`).
+        if let Some(reason) = crate::readers::docx_text::refusal(path) {
+            say_why_it_will_not_open(path, reason);
+        }
         return;
     };
     EDITOR.with(|held| *held.borrow_mut() = Some(editor));
@@ -124,6 +130,35 @@ fn run(path: &Path) {
     EDITOR.with(|held| *held.borrow_mut() = None);
     #[cfg(test)]
     LAST_WINDOW.store(0, Ordering::SeqCst);
+}
+
+/// Say, in one line a person can read, why a document was not opened.
+///
+/// A document the editor would damage is left exactly as it was, and the reason is put in front of
+/// the user rather than in a log nobody reads (see `crate::readers::docx_text::refusal`).
+fn say_why_it_will_not_open(path: &Path, reason: &str) {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_else(|| path.display().to_string());
+    let text = format!(
+        "{name}\n\nThis document has {reason}, and saving it here would lose that.\n\
+         Open it in Word instead."
+    );
+    let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let title: Vec<u16> = "Rust Hover Preview"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+
+    unsafe {
+        let _ = MessageBoxW(
+            None,
+            windows::core::PCWSTR(wide.as_ptr()),
+            windows::core::PCWSTR(title.as_ptr()),
+            MB_OK | MB_ICONINFORMATION,
+        );
+    }
 }
 
 fn create_window(x: i32, y: i32, width: i32, height: i32, style: WINDOW_STYLE) -> Option<HWND> {
@@ -274,10 +309,10 @@ mod docx_editor_window_tests {
     use std::io::Write;
     use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, WS_POPUP};
 
-    fn a_document_of(body: &str) -> std::path::PathBuf {
+    fn a_document_of(name: &str, body: &str) -> std::path::PathBuf {
         let folder = std::env::temp_dir().join("rust-hover-preview-word-window");
         std::fs::create_dir_all(&folder).expect("a folder to write the document into");
-        let path = folder.join("window.docx");
+        let path = folder.join(name);
         let xml = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n\
              <w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
@@ -307,6 +342,7 @@ mod docx_editor_window_tests {
     #[test]
     fn the_editor_window_draws_the_document_it_is_editing() {
         let path = a_document_of(
+            "window.docx",
             "<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Notes on the works</w:t></w:r></w:p>\
              <w:p><w:r><w:t>The plain second line</w:t></w:r></w:p>",
         );
@@ -352,5 +388,35 @@ mod docx_editor_window_tests {
         image::save_buffer(&shot, &rgba, width, height, image::ExtendedColorType::Rgba8)
             .expect("a picture of the window");
         println!("Word editor window: {width} by {height}, {}", shot.display());
+    }
+
+    /// **A document the editor would damage is one it does not open, and the file is left alone.**
+    ///
+    /// The save writes the body back from the model, so a table in the body is a table the save
+    /// would lose. Refusing it is the whole of the safe answer, and the file on disk is the proof:
+    /// not one byte of it changes.
+    #[test]
+    fn a_document_with_a_table_is_refused_and_left_as_it_was() {
+        let path = a_document_of(
+            "refused.docx",
+            "<w:p><w:r><w:t>Before the table</w:t></w:r></w:p>\
+             <w:tbl><w:tr><w:tc><w:p><w:r><w:t>a cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>",
+        );
+        let before = std::fs::read(&path).expect("the package as it was written");
+
+        assert!(
+            WordEditor::open(&path).is_none(),
+            "a table is not something this editor carries"
+        );
+        assert_eq!(
+            crate::readers::docx_text::refusal(&path),
+            Some("a table"),
+            "and the reason is the one the window says out loud"
+        );
+        assert_eq!(
+            std::fs::read(&path).expect("the package after the refusal"),
+            before,
+            "the document was not written to"
+        );
     }
 }

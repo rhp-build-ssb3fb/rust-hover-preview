@@ -12,7 +12,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build release
-        run: cargo build --release 2>&1 | Tee-Object build.log
+        run: |
+          cargo build --release 2>&1 | Tee-Object build.log | Out-Null
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Select-String -Path build.log -Pattern 'error(\[|:)' -Context 1,8 | Out-String -Width 400 | Write-Host
+          }
+          exit $code
         shell: pwsh
       # What a PDF hover costs, measured through the loader a hover goes through, and the page
       # the test target on its own first, so a compile error lands in a log small enough to read
@@ -78,3 +84,4 @@ jobs:
 # rebuild trigger 2026-12-08 g: a compile error prints itself and nothing else
 # rebuild trigger 2026-12-08 h: the cache key's fields are inside the key
 # rebuild trigger 2026-12-08 i: ink is counted as anything darker than paper
+# rebuild trigger 2026-12-08 j: the editor window wears this app's frame, and a build error prints itself

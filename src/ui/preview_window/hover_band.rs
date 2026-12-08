@@ -1,0 +1,379 @@
+//! The two marks a document's hover carries, and the arrows that turn its pages.
+//!
+//! A hover has no keyboard — the window is `WS_EX_NOACTIVATE` — and pinning the preview to reach a
+//! setting in the tray is the round trip the user asked to be rid of. What is left is the pointer and
+//! the wheel: the wheel turns the page (see `hover_page`), and these are the things a hand can press.
+//!
+//! They are drawn over the page once it is composed, in the corner of the frame and at its edges, and
+//! they are small and quiet on purpose: a page is what the user is looking at, and a control that
+//! competes with it is a worse preview. The shapes carry the meaning because this window has no text
+//! drawing of its own: two facing pages for `PDF → Two Page`, two pages with an arrow over them
+//! running right to left for `Right to Left`, lit when the setting is on and outlined when it is off,
+//! and a triangle at each edge for the page before and the page after.
+
+use super::*;
+
+/// How far in from the frame's edges the marks are kept.
+const INSET: i32 = 8;
+/// The side of one mark's box.
+const MARK: i32 = 20;
+/// The gap between the two marks.
+const GAP: i32 = 6;
+/// The side of the square an arrow is drawn in.
+const ARROW: i32 = 24;
+/// The colour a mark is drawn in when its setting is on.
+const LIT: [u8; 4] = [38, 118, 214, 255];
+/// And when it is off.
+const OFF: [u8; 4] = [104, 104, 104, 235];
+/// The colour of the arrows that turn a page: chrome, not a setting, so quieter than either mark.
+const QUIET: [u8; 4] = [96, 96, 96, 140];
+/// What the marks sit on, so they read on a page of any colour rather than only on white.
+const BACKING: [u8; 4] = [255, 255, 255, 150];
+
+/// The boxes the marks and the arrows stand in, in the pixels of the frame on screen.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct HoverBand {
+    pub(super) two_page: (i32, i32, i32, i32),
+    pub(super) right_to_left: (i32, i32, i32, i32),
+    pub(super) before: (i32, i32, i32, i32),
+    pub(super) after: (i32, i32, i32, i32),
+}
+
+/// What a press on a document's hover landed on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Mark {
+    TwoPage,
+    RightToLeft,
+    Before,
+    After,
+}
+
+/// Where the marks and the arrows are on a frame of `width` by `height`.
+///
+/// A frame too small to hold them holds none of them: every box comes back empty, and a press finds
+/// nothing rather than a control drawn where there is no room for one.
+pub(super) fn boxes(width: i32, height: i32) -> HoverBand {
+    let mark = MARK.min((width - 2 * INSET - GAP) / 2).min(height - 2 * INSET);
+    let arrow = ARROW.min(width / 4).min(height / 4);
+    let (right, bottom) = (width - INSET, height - INSET);
+    let middle = height / 2;
+
+    let empty = (0, 0, 0, 0);
+    if mark < 8 || arrow < 8 {
+        return HoverBand {
+            two_page: empty,
+            right_to_left: empty,
+            before: empty,
+            after: empty,
+        };
+    }
+
+    HoverBand {
+        two_page: (
+            right - mark * 2 - GAP,
+            bottom - mark,
+            right - mark - GAP,
+            bottom,
+        ),
+        right_to_left: (right - mark, bottom - mark, right, bottom),
+        before: (INSET, middle - arrow / 2, INSET + arrow, middle + arrow / 2),
+        after: (
+            width - INSET - arrow,
+            middle - arrow / 2,
+            width - INSET,
+            middle + arrow / 2,
+        ),
+    }
+}
+
+/// Which mark a press at `x`, `y` landed on, if any.
+pub(super) fn mark_at(band: &HoverBand, x: i32, y: i32) -> Option<Mark> {
+    if super::pointer::box_holds(x, y, band.two_page) {
+        return Some(Mark::TwoPage);
+    }
+    if super::pointer::box_holds(x, y, band.right_to_left) {
+        return Some(Mark::RightToLeft);
+    }
+    if super::pointer::box_holds(x, y, band.before) {
+        return Some(Mark::Before);
+    }
+    if super::pointer::box_holds(x, y, band.after) {
+        return Some(Mark::After);
+    }
+    None
+}
+
+/// Do what a mark asks, and have the frame drawn again with the answer: a setting turned is the
+/// tray's own two settings, so it is set once here and stays (see `crate::engines::pdf_viewer`), and
+/// a page turned is the page the hover is on (see `hover_page`).
+///
+/// The redraw is the answer the user sees: the spread becomes two pages in the same instant, or the
+/// two pages change sides, which is why nothing else is drawn to say the press landed.
+pub(super) fn press(mark: Mark) {
+    match mark {
+        Mark::TwoPage => {
+            if let Ok(mut config) = crate::CONFIG.lock() {
+                config.pdf_two_page = !config.pdf_two_page;
+                config.save();
+            }
+            crate::app::seam::send_preview(crate::app::seam::PreviewMessage::Refresh);
+        }
+        Mark::RightToLeft => {
+            if let Ok(mut config) = crate::CONFIG.lock() {
+                config.pdf_right_to_left = !config.pdf_right_to_left;
+                config.save();
+            }
+            crate::app::seam::send_preview(crate::app::seam::PreviewMessage::Refresh);
+        }
+        Mark::Before => {
+            if super::hover_page::turn_the_page(-1) {
+                crate::app::seam::send_preview(crate::app::seam::PreviewMessage::Refresh);
+            }
+        }
+        Mark::After => {
+            if super::hover_page::turn_the_page(1) {
+                crate::app::seam::send_preview(crate::app::seam::PreviewMessage::Refresh);
+            }
+        }
+    }
+}
+
+/// Draw the marks and the arrows over a composed frame of BGRA pixels.
+pub(super) fn draw(
+    pixels: &mut [u8],
+    width: i32,
+    height: i32,
+    two_page: bool,
+    right_to_left: bool,
+) {
+    let band = boxes(width, height);
+    if band.two_page == band.right_to_left {
+        return;
+    }
+
+    arrow_shape(pixels, width, height, band.before, true, QUIET);
+    arrow_shape(pixels, width, height, band.after, false, QUIET);
+
+    backing(pixels, width, height, band.two_page);
+    backing(pixels, width, height, band.right_to_left);
+    two_facing_pages(pixels, width, height, band.two_page, two_page);
+    pages_read_right_to_left(pixels, width, height, band.right_to_left, right_to_left);
+}
+
+/// The quiet wash under a mark, so a grey mark on a dark page is still a mark.
+fn backing(pixels: &mut [u8], width: i32, height: i32, rect: (i32, i32, i32, i32)) {
+    fill(pixels, width, height, rect, BACKING);
+}
+
+/// Two pages facing each other: filled when the document is read two at a time, outlined when not.
+fn two_facing_pages(
+    pixels: &mut [u8],
+    width: i32,
+    height: i32,
+    rect: (i32, i32, i32, i32),
+    on: bool,
+) {
+    let colour = if on { LIT } else { OFF };
+    let (left, top, right, bottom) = rect;
+    let middle = (left + right) / 2;
+    let (page_top, page_bottom) = (top + 4, bottom - 4);
+    let left_page = (left + 3, page_top, middle - 1, page_bottom);
+    let right_page = (middle + 1, page_top, right - 3, page_bottom);
+
+    if on {
+        fill(pixels, width, height, left_page, colour);
+        fill(pixels, width, height, right_page, colour);
+    } else {
+        outline(pixels, width, height, left_page, colour);
+        outline(pixels, width, height, right_page, colour);
+    }
+}
+
+/// Two pages with an arrow over them running right to left, which is the order they are read in when
+/// the setting is on: the arrow is filled and the pages are filled, and an off setting is the same
+/// arrow outlined, pointing the other way — the direction is the setting.
+fn pages_read_right_to_left(
+    pixels: &mut [u8],
+    width: i32,
+    height: i32,
+    rect: (i32, i32, i32, i32),
+    on: bool,
+) {
+    let colour = if on { LIT } else { OFF };
+    let (left, top, right, bottom) = rect;
+    let middle = (left + right) / 2;
+    let page_top = bottom - 9;
+    let page_bottom = bottom - 4;
+    let left_page = (left + 2, page_top, middle - 1, page_bottom);
+    let right_page = (middle + 1, page_top, right - 2, page_bottom);
+
+    if on {
+        fill(pixels, width, height, left_page, colour);
+        fill(pixels, width, height, right_page, colour);
+    } else {
+        outline(pixels, width, height, left_page, colour);
+        outline(pixels, width, height, right_page, colour);
+    }
+
+    // The arrow over the pages, pointing the way they are read.
+    arrow_shape(
+        pixels,
+        width,
+        height,
+        (left + 2, top + 3, right - 2, page_top - 2),
+        on,
+        colour,
+    );
+}
+
+/// A triangle filling its box, pointing left or right.
+fn arrow_shape(
+    pixels: &mut [u8],
+    width: i32,
+    height: i32,
+    rect: (i32, i32, i32, i32),
+    pointing_left: bool,
+    colour: [u8; 4],
+) {
+    let (left, top, right, bottom) = rect;
+    let middle = (top + bottom) / 2;
+    let half = ((bottom - top) / 2).max(1);
+
+    for y in top..bottom {
+        let reach = half - (y - middle).abs();
+        if reach <= 0 {
+            continue;
+        }
+        if pointing_left {
+            fill(pixels, width, height, (left, y, left + reach, y + 1), colour);
+        } else {
+            fill(pixels, width, height, (right - reach, y, right, y + 1), colour);
+        }
+    }
+}
+
+/// One pixel of the frame, given in RGBA and written as the BGRA the frame holds.
+fn put(pixels: &mut [u8], width: i32, height: i32, x: i32, y: i32, colour: [u8; 4]) {
+    if x < 0 || y < 0 || x >= width || y >= height {
+        return;
+    }
+    let at = ((y as usize) * (width as usize) + (x as usize)) * 4;
+    if at + 3 >= pixels.len() {
+        return;
+    }
+    pixels[at] = colour[2];
+    pixels[at + 1] = colour[1];
+    pixels[at + 2] = colour[0];
+    pixels[at + 3] = colour[3];
+}
+
+fn fill(
+    pixels: &mut [u8],
+    width: i32,
+    height: i32,
+    rect: (i32, i32, i32, i32),
+    colour: [u8; 4],
+) {
+    let (left, top, right, bottom) = rect;
+    for y in top..bottom {
+        for x in left..right {
+            put(pixels, width, height, x, y, colour);
+        }
+    }
+}
+
+fn outline(
+    pixels: &mut [u8],
+    width: i32,
+    height: i32,
+    rect: (i32, i32, i32, i32),
+    colour: [u8; 4],
+) {
+    let (left, top, right, bottom) = rect;
+    if right - left < 2 || bottom - top < 2 {
+        fill(pixels, width, height, rect, colour);
+        return;
+    }
+    fill(pixels, width, height, (left, top, right, top + 1), colour);
+    fill(pixels, width, height, (left, bottom - 1, right, bottom), colour);
+    fill(pixels, width, height, (left, top, left + 1, bottom), colour);
+    fill(pixels, width, height, (right - 1, top, right, bottom), colour);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A white frame of BGRA pixels, as a page is composed into.
+    fn a_page(width: i32, height: i32) -> Vec<u8> {
+        let mut pixels = vec![0u8; (width as usize) * (height as usize) * 4];
+        for pixel in pixels.chunks_mut(4) {
+            pixel[0] = 255;
+            pixel[1] = 255;
+            pixel[2] = 255;
+            pixel[3] = 255;
+        }
+        pixels
+    }
+
+    fn inked(pixels: &[u8], width: i32, rect: (i32, i32, i32, i32)) -> usize {
+        let mut count = 0;
+        for y in rect.1..rect.3 {
+            for x in rect.0..rect.2 {
+                let at = ((y as usize) * (width as usize) + (x as usize)) * 4;
+                if pixels[at] != 255 || pixels[at + 1] != 255 || pixels[at + 2] != 255 {
+                    count += 1;
+                }
+            }
+        }
+        count
+    }
+
+    #[test]
+    fn pdf_hover_marks_sit_in_the_corner_and_the_arrows_at_the_edges() {
+        let band = boxes(700, 1000);
+
+        assert!(band.two_page.2 <= 700 && band.two_page.1 >= 900, "the marks are in the bottom corner");
+        assert!(band.two_page.2 <= band.right_to_left.0, "the two marks do not overlap");
+        assert!(band.before.0 < 20, "the page before is at the left edge");
+        assert!(band.after.2 > 680, "the page after is at the right edge");
+
+        let centre = |rect: (i32, i32, i32, i32)| ((rect.0 + rect.2) / 2, (rect.1 + rect.3) / 2);
+        assert_eq!(mark_at(&band, centre(band.two_page).0, centre(band.two_page).1), Some(Mark::TwoPage));
+        assert_eq!(
+            mark_at(&band, centre(band.right_to_left).0, centre(band.right_to_left).1),
+            Some(Mark::RightToLeft)
+        );
+        assert_eq!(mark_at(&band, centre(band.before).0, centre(band.before).1), Some(Mark::Before));
+        assert_eq!(mark_at(&band, centre(band.after).0, centre(band.after).1), Some(Mark::After));
+        assert_eq!(mark_at(&band, 350, 500), None, "the middle of the page is not a control");
+    }
+
+    #[test]
+    fn pdf_hover_a_frame_too_small_for_the_marks_holds_none() {
+        let band = boxes(20, 20);
+        assert_eq!(band.two_page, (0, 0, 0, 0));
+        assert_eq!(mark_at(&band, 20, 20), None);
+    }
+
+    #[test]
+    fn pdf_hover_the_marks_are_drawn_lit_and_off_and_leave_the_page_alone() {
+        let (width, height) = (700, 1000);
+        let band = boxes(width, height);
+
+        let mut off = a_page(width, height);
+        draw(&mut off, width, height, false, false);
+        assert!(inked(&off, width, band.two_page) > 20, "the off mark is drawn");
+        assert!(inked(&off, width, band.before) > 20, "the page before is drawn");
+        assert_eq!(
+            inked(&off, width, (250, 400, 450, 600)),
+            0,
+            "nothing is drawn over the middle of the page"
+        );
+
+        let mut lit = a_page(width, height);
+        draw(&mut lit, width, height, true, true);
+        assert!(inked(&lit, width, band.two_page) > inked(&off, width, band.two_page), "a lit mark is fuller than an off one");
+        assert!(lit != off, "the two settings are not the same picture");
+    }
+}

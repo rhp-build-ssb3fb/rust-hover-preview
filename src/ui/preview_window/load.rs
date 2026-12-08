@@ -1179,7 +1179,7 @@ mod pdf_hover_tests {
                 ShowWindow(window, SW_SHOWNOACTIVATE);
             }
 
-            let captured = print_window_pixels(window);
+            let captured = super::super::capture_probe::window_pixels(window);
 
             unsafe {
                 let _ = DestroyWindow(window);
@@ -1187,6 +1187,14 @@ mod pdf_hover_tests {
             THE_FRAME.with(|held| *held.borrow_mut() = None);
 
             let (pixels, captured_width, captured_height) = captured?;
+            // A capture that painted nothing is all black or all paper, and neither is a page: the
+            // picture has to hold both ink and the paper around it before it is worth saving.
+            let (ink, paper) = super::super::capture_probe::ink_and_paper(&pixels);
+            let total = pixels.len() / 4;
+            assert!(
+                ink > 200 && paper > total / 2,
+                "the window painted a page: {ink} inked pixels of {total}, {paper} of paper"
+            );
             image::save_buffer(
                 shots.join(name),
                 &rgba_of_pixels(&pixels),

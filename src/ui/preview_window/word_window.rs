@@ -15,7 +15,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use windows::core::w;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::{BitBlt, HDC, SRCCOPY};
+use windows::Win32::Graphics::Gdi::{
+    BeginPaint, EndPaint, InvalidateRect, UpdateWindow, HDC, PAINTSTRUCT,
+};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -23,13 +25,12 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_RIGHT, VK_S, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    BeginPaint, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EndPaint,
-    GetClientRect, GetMessageW, InvalidateRect, LoadCursorW, PostQuitMessage, RegisterClassExW,
-    SetForegroundWindow, ShowWindow, TranslateMessage, UpdateWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WNDCLASSEXW, WNDCLASS_STYLES, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MAXIMIZEBOX,
-    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE, IDC_ARROW, MSG,
-    PAINTSTRUCT, SW_SHOW, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_PAINT,
-    WM_PRINT, WM_PRINTCLIENT,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetClientRect, GetMessageW,
+    LoadCursorW, PostQuitMessage, RegisterClassExW, SetForegroundWindow, ShowWindow,
+    TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WNDCLASSEXW, WNDCLASS_STYLES, WS_CAPTION,
+    WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU,
+    WS_THICKFRAME, WS_VISIBLE, IDC_ARROW, MSG, SW_SHOW, WM_CHAR, WM_CLOSE, WM_DESTROY,
+    WM_ERASEBKGND, WM_KEYDOWN, WM_PAINT, WM_PRINT, WM_PRINTCLIENT,
 };
 
 const CLASS_NAME: windows::core::PCWSTR = w!("RHP_WORD_EDITOR");

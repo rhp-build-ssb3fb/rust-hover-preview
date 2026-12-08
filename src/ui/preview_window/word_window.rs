@@ -1,0 +1,304 @@
+//! The window a Word document is edited in.
+//!
+//! It is the smallest window that can be a word processor: the page `word_editor::view_into` draws,
+//! and the keys a hand presses turned into the editing that module owns. There is no ribbon, no
+//! toolbar and no dialog — a document opened here is the document's own text, typed into and saved
+//! back into the package it came from, with Word never started.
+//!
+//! The window is made on a thread of its own and pumps its own messages, which is how the app makes
+//! every window it opens beside the tray (see `custom_preview_settings::open`). One document at a
+//! time is open: asking for another while one is up is answered by the one that is up.
+
+use super::word_editor::{view_into, Motion, WordEditor};
+use std::cell::RefCell;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use windows::core::w;
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows::Win32::Graphics::Gdi::{BitBlt, HDC, SRCCOPY};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, VK_BACK, VK_CONTROL, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN,
+    VK_RIGHT, VK_S, VK_UP,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    BeginPaint, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EndPaint,
+    GetClientRect, GetMessageW, InvalidateRect, LoadCursorW, PostQuitMessage, RegisterClassExW,
+    SetForegroundWindow, ShowWindow, TranslateMessage, UpdateWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
+    WNDCLASSEXW, WNDCLASS_STYLES, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, IDC_ARROW, MSG,
+    PAINTSTRUCT, SW_SHOW, SW_SHOWNOACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND,
+    WM_KEYDOWN, WM_PAINT, WM_PRINT, WM_PRINTCLIENT,
+};
+
+const CLASS_NAME: windows::core::PCWSTR = w!("RHP_WORD_EDITOR");
+
+/// Whether a document is open, so a second ask is answered rather than starting a second editor.
+static OPEN: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    /// The document this thread's window is editing. It lives with the window's own thread, which is
+    /// the thread the window procedure is called on.
+    static EDITOR: RefCell<Option<WordEditor>> = const { RefCell::new(None) };
+}
+
+/// Open `path` for editing in the app's own window. Nothing happens for a file this app cannot carry
+/// faithfully, which is the answer `WordEditor::open` gives.
+pub(crate) fn open(path: &Path) {
+    if OPEN.swap(true, Ordering::SeqCst) {
+        return;
+    }
+
+    let path = path.to_path_buf();
+    std::thread::spawn(move || {
+        run(&path);
+        OPEN.store(false, Ordering::SeqCst);
+    });
+}
+
+fn run(path: &Path) {
+    let Some(editor) = WordEditor::open(path) else {
+        return;
+    };
+    EDITOR.with(|held| *held.borrow_mut() = Some(editor));
+
+    let Some(hwnd) = create_window(160, 140, 780, 600, WS_OVERLAPPEDWINDOW | WS_VISIBLE) else {
+        EDITOR.with(|held| *held.borrow_mut() = None);
+        return;
+    };
+
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        let _ = SetForegroundWindow(hwnd);
+        let _ = UpdateWindow(hwnd);
+
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, HWND::default(), 0, 0).as_bool() {
+            let _ = TranslateMessage(&message);
+            DispatchMessageW(&message);
+        }
+    }
+
+    EDITOR.with(|held| *held.borrow_mut() = None);
+}
+
+fn create_window(x: i32, y: i32, width: i32, height: i32, style: WINDOW_STYLE) -> Option<HWND> {
+    let hinstance = unsafe { GetModuleHandleW(None) }.ok()?;
+    let class = WNDCLASSEXW {
+        cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+        style: WNDCLASS_STYLES(0),
+        lpfnWndProc: Some(editor_proc),
+        hInstance: hinstance.into(),
+        hCursor: unsafe { LoadCursorW(None, IDC_ARROW) }.unwrap_or_default(),
+        lpszClassName: CLASS_NAME,
+        ..Default::default()
+    };
+    unsafe { RegisterClassExW(&class) };
+
+    unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            CLASS_NAME,
+            w!("Word document"),
+            style,
+            x,
+            y,
+            width,
+            height,
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+    .ok()
+}
+
+/// Paint the page into `dc` at the window's own size and scale.
+fn paint_into(dc: HDC, hwnd: HWND) {
+    let mut rect = RECT::default();
+    if unsafe { GetClientRect(hwnd, &mut rect) }.is_err() {
+        return;
+    }
+    let width = rect.right.max(1) as u32;
+    let height = rect.bottom.max(1) as u32;
+    let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
+
+    EDITOR.with(|held| {
+        if let Some(editor) = held.borrow().as_ref() {
+            let _ = view_into(dc, editor, width, height, dpi);
+        }
+    });
+}
+
+/// Do `what` to the open document, and ask the window to draw what it says now.
+fn edit(hwnd: HWND, what: impl FnOnce(&mut WordEditor)) {
+    EDITOR.with(|held| {
+        if let Some(editor) = held.borrow_mut().as_mut() {
+            what(editor);
+        }
+    });
+    unsafe {
+        let _ = InvalidateRect(hwnd, None, false);
+    }
+}
+
+unsafe extern "system" fn editor_proc(
+    hwnd: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    // A capture of the window asks for the frame rather than for a paint: the same page, drawn into
+    // the context it is given (see `print_window_pixels`).
+    if message == WM_PRINT || message == WM_PRINTCLIENT {
+        paint_into(HDC(lparam.0 as *mut core::ffi::c_void), hwnd);
+        return LRESULT(0);
+    }
+
+    match message {
+        WM_PAINT => {
+            let mut paint = PAINTSTRUCT::default();
+            let dc = BeginPaint(hwnd, &mut paint);
+            paint_into(dc, hwnd);
+            let _ = EndPaint(hwnd, &paint);
+            LRESULT(0)
+        }
+        WM_ERASEBKGND => LRESULT(1),
+        WM_CHAR => {
+            // A typed character. Control characters arrive here too, and the ones that mean
+            // something are handled as keys below rather than inserted into the document.
+            if let Some(character) = char::from_u32(wparam.0 as u32) {
+                if !character.is_control() {
+                    edit(hwnd, |editor| editor.type_character(character));
+                }
+            }
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            let key = wparam.0 as u16;
+            let control = GetKeyState(VK_CONTROL.0 as i32) < 0;
+            if control && key == VK_S.0 {
+                edit(hwnd, |editor| {
+                    let _ = editor.save();
+                });
+                return LRESULT(0);
+            }
+            match key {
+                k if k == VK_BACK.0 => edit(hwnd, |editor| {
+                    editor.backspace();
+                }),
+                k if k == VK_RETURN.0 => edit(hwnd, |editor| editor.split_paragraph()),
+                k if k == VK_LEFT.0 => edit(hwnd, |editor| editor.move_caret(Motion::Left)),
+                k if k == VK_RIGHT.0 => edit(hwnd, |editor| editor.move_caret(Motion::Right)),
+                k if k == VK_UP.0 => edit(hwnd, |editor| editor.move_caret(Motion::Up)),
+                k if k == VK_DOWN.0 => edit(hwnd, |editor| editor.move_caret(Motion::Down)),
+                k if k == VK_HOME.0 => edit(hwnd, |editor| editor.move_caret(Motion::Home)),
+                k if k == VK_END.0 => edit(hwnd, |editor| editor.move_caret(Motion::End)),
+                k if k == VK_ESCAPE.0 => {
+                    let _ = DestroyWindow(hwnd);
+                }
+                _ => {}
+            }
+            LRESULT(0)
+        }
+        WM_CLOSE => {
+            let _ = DestroyWindow(hwnd);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            PostQuitMessage(0);
+            LRESULT(0)
+        }
+        _ => DefWindowProcW(hwnd, message, wparam, lparam),
+    }
+}
+
+#[cfg(test)]
+mod docx_editor_window_tests {
+    use super::super::surfaces::print_window_pixels;
+    use super::*;
+    use std::io::Write;
+
+    fn a_document_of(body: &str) -> std::path::PathBuf {
+        let folder = std::env::temp_dir().join("rust-hover-preview-word-window");
+        std::fs::create_dir_all(&folder).expect("a folder to write the document into");
+        let path = folder.join("window.docx");
+        let xml = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n\
+             <w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">\
+             <w:body>{body}</w:body></w:document>"
+        );
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&path).expect("a package"));
+        writer
+            .start_file("[Content_Types].xml", options)
+            .expect("the content types");
+        writer
+            .write_all(b"<?xml version=\"1.0\"?><Types/>")
+            .expect("content types bytes");
+        writer
+            .start_file("word/document.xml", options)
+            .expect("the body");
+        writer.write_all(xml.as_bytes()).expect("body bytes");
+        writer.finish().expect("a finished package");
+        path
+    }
+
+    /// The editor's window, made the way the app makes it and captured the way the app captures a
+    /// window: off the screen, painted through its own window procedure, and read back as the
+    /// pixels it put there. The document in it has been typed into first, so the picture is of a
+    /// document being edited rather than of a file being shown.
+    #[test]
+    fn the_editor_window_draws_the_document_it_is_editing() {
+        let path = a_document_of(
+            "<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Notes on the works</w:t></w:r></w:p>\
+             <w:p><w:r><w:t>The plain second line</w:t></w:r></w:p>",
+        );
+
+        let mut editor = WordEditor::open(&path).expect("the document");
+        editor.move_caret(Motion::End);
+        for character in " 2026".chars() {
+            editor.type_character(character);
+        }
+        assert!(editor.dirty(), "the document has been typed into");
+        EDITOR.with(|held| *held.borrow_mut() = Some(editor));
+
+        let window = create_window(-4000, -4000, 640, 420, WS_POPUP).expect("a window of its own");
+        unsafe {
+            let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+        }
+
+        let (pixels, width, height) =
+            print_window_pixels(window).expect("the window's own pixels");
+
+        unsafe {
+            let _ = DestroyWindow(window);
+        }
+        EDITOR.with(|held| *held.borrow_mut() = None);
+
+        assert!(width > 0 && height > 0, "the window was captured at a size");
+        let inked = pixels
+            .chunks_exact(4)
+            .filter(|pixel| pixel[0] < 200 && pixel[1] < 200 && pixel[2] < 200)
+            .count();
+        assert!(
+            inked > 200,
+            "the document was drawn in the window, inked pixels: {inked}"
+        );
+
+        let mut rgba = Vec::with_capacity(pixels.len());
+        for pixel in pixels.chunks_exact(4) {
+            rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+        }
+        let shots = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("preview-shots");
+        std::fs::create_dir_all(&shots).expect("a folder to write the picture into");
+        let shot = shots.join("word-editor-window.png");
+        image::save_buffer(&shot, &rgba, width, height, image::ExtendedColorType::Rgba8)
+            .expect("a picture of the window");
+        println!("Word editor window: {width} by {height}, {}", shot.display());
+    }
+}

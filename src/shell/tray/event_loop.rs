@@ -29,7 +29,8 @@ use super::commands::{
     toggle_browse_dialog_preview, toggle_bypass_placement, toggle_check_for_updates,
     toggle_custom_preview_enabled, toggle_elevate_hand_offs, toggle_everything_previews,
     toggle_loop, toggle_normalize_video_volume, toggle_normalize_volume, toggle_pdf_autofocus,
-    toggle_pdf_full_mode, toggle_pin_always_on_top, toggle_pin_camera_follows, toggle_pin_enabled,
+    toggle_pdf_full_mode, toggle_pdf_right_to_left, toggle_pdf_two_page, toggle_pin_always_on_top,
+    toggle_pin_camera_follows, toggle_pin_enabled,
     toggle_pin_pause_audio, toggle_pin_pause_video, toggle_pin_playlist_always_open,
     toggle_pin_shuffle, toggle_pin_update_enabled, toggle_pin_update_move_to_top,
     toggle_pin_update_on_hover, toggle_preview_enabled, toggle_preview_type,
@@ -63,7 +64,8 @@ use super::ids::{
     ID_TRAY_LIBREOFFICE_IDLE_BASE, ID_TRAY_MARKDOWN_RENDERED, ID_TRAY_MARKDOWN_SOURCE,
     ID_TRAY_MODEL_SCALE_BASE, ID_TRAY_MPV_BASE, ID_TRAY_MPV_IDLE_BASE,
     ID_TRAY_NORMALIZE_VIDEO_VOLUME, ID_TRAY_NORMALIZE_VOLUME, ID_TRAY_OPEN_CONFIG,
-    ID_TRAY_OTHERS_CACHE_BASE, ID_TRAY_PDF_AUTOFOCUS, ID_TRAY_PDF_FULL_MODE, ID_TRAY_PIN,
+    ID_TRAY_OTHERS_CACHE_BASE, ID_TRAY_PDF_AUTOFOCUS, ID_TRAY_PDF_FULL_MODE,
+    ID_TRAY_PDF_RIGHT_TO_LEFT, ID_TRAY_PDF_TWO_PAGE, ID_TRAY_PIN,
     ID_TRAY_PIN_ALWAYS_ON_TOP, ID_TRAY_PIN_MINIMIZE_BUBBLE, ID_TRAY_PIN_MINIMIZE_TASKBAR,
     ID_TRAY_PIN_MODE_AUDIO_CAMERA_FOLLOWS, ID_TRAY_PIN_MODE_AUDIO_END_OF_FILE_BASE,
     ID_TRAY_PIN_MODE_AUDIO_PLAYLIST_ALWAYS_OPEN, ID_TRAY_PIN_MODE_AUDIO_SEEK_BASE,
@@ -591,6 +593,8 @@ unsafe extern "system" fn tray_window_proc(
                     ID_TRAY_TEXT_DONT_PREVIEW_SECRETS => toggle_text_dont_preview_secrets(),
                     ID_TRAY_PDF_AUTOFOCUS => toggle_pdf_autofocus(),
                     ID_TRAY_PDF_FULL_MODE => toggle_pdf_full_mode(),
+                    ID_TRAY_PDF_TWO_PAGE => toggle_pdf_two_page(),
+                    ID_TRAY_PDF_RIGHT_TO_LEFT => toggle_pdf_right_to_left(),
                     ID_TRAY_CUSTOM_PREVIEW_ENABLE => toggle_custom_preview_enabled(),
                     ID_TRAY_CUSTOM_PREVIEW_EDIT => crate::ui::custom_preview_settings::open(),
                     ID_TRAY_TYPE_IMAGES => toggle_preview_type(PreviewType::Images),
@@ -1040,4 +1044,4 @@ pub fn run_tray(trace: &mut StartupTrace) {
         // Cleanup
         remove_tray_icon(hwnd);
     }
-}
+                    }

@@ -170,6 +170,9 @@ pub(crate) struct ViewerFacts {
     /// `ENGINE_PAGE_RUNS`).
     engine_page_runs: AtomicBool,
     engine_page_drag: AtomicBool,
+    /// Whether the preview on screen is a document, whose own box holds the pointer (see
+    /// `DOCUMENT_ON_SCREEN`).
+    document_on_screen: AtomicBool,
     /// The window the engine draws in while it has one, and whether it is showing a document: the two
     /// answers the tray's own key and press hooks ask about a preview whose window is the viewer's (see
     /// `ENGINE_HWND` and `ENGINE_SHOWING`).
@@ -254,6 +257,7 @@ impl ViewerFacts {
             preview_rect: AtomicU64::new(NO_REGION),
             engine_page_runs: AtomicBool::new(false),
             engine_page_drag: AtomicBool::new(false),
+            document_on_screen: AtomicBool::new(false),
             engine_hwnd: AtomicIsize::new(0),
             engine_showing: AtomicBool::new(false),
             text_preview_holding: AtomicBool::new(false),
@@ -325,6 +329,7 @@ impl ViewerFacts {
         self.preview_rect.store(NO_REGION, Ordering::Relaxed);
         self.engine_page_runs.store(false, Ordering::Relaxed);
         self.engine_page_drag.store(false, Ordering::Relaxed);
+        self.document_on_screen.store(false, Ordering::Relaxed);
         self.engine_hwnd.store(0, Ordering::Relaxed);
         self.engine_showing.store(false, Ordering::Relaxed);
         self.text_preview_holding.store(false, Ordering::Relaxed);
@@ -2025,6 +2030,20 @@ pub(crate) fn preview_screen_rect() -> Option<(i32, i32, i32, i32)> {
 /// through its own rectangle, and a document that cannot be touched is dismissed by the pointer as a
 /// picture is (see `preview_pointer_hold`).
 pub(crate) static ENGINE_PAGE_RUNS: Fact<AtomicBool> = Fact::of(|facts| &facts.engine_page_runs);
+
+/// Whether the preview on screen is a document, and is therefore held through the box it is drawn in.
+///
+/// A page of a document is the one picture a hand has business reaching: the wheel that turns its page
+/// is over the window the page is in, so a pointer arriving on it is the arrival that turns a page
+/// rather than the leaving that takes the preview down (see `hover_page` and `preview_pointer_hold`).
+/// A picture placed beside the hand is not held this way, which is why the fact is published beside
+/// the box and read with it rather than derived from the box alone.
+pub(crate) static DOCUMENT_ON_SCREEN: Fact<AtomicBool> = Fact::of(|facts| &facts.document_on_screen);
+
+/// Whether a document is on screen (see `DOCUMENT_ON_SCREEN`).
+pub(crate) fn a_document_is_on_screen() -> bool {
+    DOCUMENT_ON_SCREEN.load(Ordering::Acquire)
+}
 
 /// Whether a drag that began on the page the engine drew is still down.
 ///
@@ -4980,4 +4999,4 @@ mod tests {
 
         publish_preview_cursor_hover(previous);
     }
-}
+    }

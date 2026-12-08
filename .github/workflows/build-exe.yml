@@ -42,6 +42,12 @@ jobs:
       - name: Edit a Word document and read it back
         run: cargo test --release docx -- --nocapture 2>&1 | Tee-Object word.log
         shell: pwsh
+      # the door he will actually use: `F2` given to the app's own window procedure on a pinned
+      # `.docx`, the command answered on the loop's tick, the editor's window captured, typed into
+      # and the file read back from disk. Nothing here calls the editor directly.
+      - name: Open the editor with the key and write the file back
+        run: cargo test --release pin_word_editor -- --nocapture 2>&1 | Tee-Object door.log
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -52,6 +58,7 @@ jobs:
             compile.log
             hover.log
             word.log
+            door.log
             target/preview-shots/*.png
       - name: Publish release
         shell: pwsh
@@ -90,3 +97,4 @@ jobs:
 # rebuild trigger 2026-12-08 m: the capture asks the window to paint itself
 # rebuild trigger 2026-12-08 n: one ink count, not two
 # rebuild trigger 2026-12-08 o: the pin's keys include the editor's
+# rebuild trigger 2026-12-08 p: the door test has a step

@@ -292,6 +292,29 @@ pub const DEFAULT_PDF_AUTOFOCUS: bool = true;
 /// Read where a document would be asked for and where one would be let go of, so a row moved under a
 /// pin that is up takes effect on the tick that follows it.
 pub const DEFAULT_PDF_FULL_MODE: bool = true;
+
+/// Whether a document is drawn two pages at a time, facing each other — `Preview Settings -> PDF ->
+/// Two Page`, off where the app starts.
+///
+/// **On, a document is a spread**: the page and the one after it, side by side, drawn by this app at
+/// half the room each (see `readers::pdf_preview::render_spread`). **Off, it is the single page it
+/// has always been.**
+///
+/// A spread is this app's own drawing, so the row takes `PDF -> Pin Mode -> Full Mode` with it: a
+/// pinned document handed to Chromium's viewer is a browser window with one page in it, and a spread
+/// in a browser is not a spread this app can draw (see `engines::pdf_viewer::chromium_draws`).
+pub const DEFAULT_PDF_TWO_PAGE: bool = false;
+
+/// Which way a two-page document is read — `Preview Settings -> PDF -> Two Page -> Right to Left`,
+/// off where the app starts.
+///
+/// **On, the page the reader comes to first is the right-hand one**: a spread of pages 2 and 3 is
+/// page 3 on the left and page 2 on the right, which is how a book in Arabic, Hebrew or Persian is
+/// held open. **Off, it is the left-hand one**, which is every book in English.
+///
+/// It is read only where a spread is drawn, so it answers nothing on its own: a document shown one
+/// page at a time has no side for a page to be on (see `pdf_two_page`).
+pub const DEFAULT_PDF_RIGHT_TO_LEFT: bool = false;
 /// Master switch for user-defined custom preview presets; false routes all files to built-in previewers.
 pub const DEFAULT_CUSTOM_PREVIEW_ENABLED: bool = true;
 /// How long the pointer rests on a file before a preview is put up for it, in

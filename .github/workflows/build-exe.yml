@@ -15,6 +15,11 @@ jobs:
         run: cargo build --release 2>&1 | Tee-Object build.log
         shell: pwsh
       # What a PDF hover costs, measured through the loader a hover goes through, and the page
+      # the test target on its own first, so a compile error lands in a log small enough to read
+      # whole (the run below it is minutes of output, and the viewer truncates a log that size).
+      - name: Compile the tests
+        run: cargo test --no-run --release 2>&1 | Tee-Object compile.log
+        shell: pwsh
       # that loader drew, written out as a picture: `pdf_instant` prints the first ask of a file
       # beside the next one and leaves the frame behind for the upload below.
       - name: Measure the PDF hover and draw its page
@@ -32,6 +37,7 @@ jobs:
           path: |
             target/release/*.exe
             build.log
+            compile.log
             hover.log
             word.log
             target/preview-shots/*.png
@@ -62,3 +68,4 @@ jobs:
 # rebuild trigger 2026-12-08 c: the spread lines compile
 # rebuild trigger 2026-12-08 d: the tray rows name their ids
 # rebuild trigger 2026-12-08 e: a Word document read, edited and written back
+# rebuild trigger 2026-12-08 f: the capture harness names its own imports

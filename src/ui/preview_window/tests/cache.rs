@@ -18,6 +18,7 @@ fn a_cache_key_for(name: &str) -> ImageCacheKey {
         height: 1,
         page: 0,
         spread: false,
+        right_to_left: false,
     }
 }
 

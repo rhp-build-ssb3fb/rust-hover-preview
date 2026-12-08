@@ -215,13 +215,29 @@ pub(super) fn load_engine_page(
         max_height,
         preview_scale,
     );
+
+    // Held like any other still, by the file's version and the box it was drawn into: a
+    // document a render engine drew is the same page every time it is asked for, and a raster
+    // of it is what a second ask costs (see `load_pdf_first_page`).
+    let key = ImageCacheKey {
+        path: page.to_path_buf(),
+        version: file_version(page),
+        width: target_width,
+        height: target_height,
+    };
+
+    if let Some(frame) = image_cache_get(&key) {
+        return Some(static_image_media(frame, kind));
+    }
+
     let (pixels, width, height) =
         pdf_preview::render_first_page(page, target_width, target_height)?;
 
-    Some(static_image_media(
-        Arc::new(ImageFrame::new(pixels, width, height, 0)),
-        kind,
-    ))
+    let frame = Arc::new(ImageFrame::new(pixels, width, height, 0));
+
+    image_cache_put(key, Arc::clone(&frame));
+
+    Some(static_image_media(frame, kind))
 }
 
 /// The first plate of a comic, drawn into the box the layout measured it for.
@@ -276,12 +292,28 @@ pub(super) fn load_book_page(
         max_height,
         preview_scale,
     );
+    // The page a book is drawn from is the same page until the file is saved again, and finding
+    // it walks the opening pages of the book: the frame is held like any other still, so the
+    // walk and the raster behind it are paid once per file rather than once per hover (see
+    // `load_pdf_first_page`).
+    let key = ImageCacheKey {
+        path: page.to_path_buf(),
+        version: file_version(page),
+        width: target_width,
+        height: target_height,
+    };
+
+    if let Some(frame) = image_cache_get(&key) {
+        return Some(static_image_media(frame, MediaType::Calibre));
+    }
+
     let (pixels, width, height) = pdf_preview::render_book_page(page, target_width, target_height)?;
 
-    Some(static_image_media(
-        Arc::new(ImageFrame::new(pixels, width, height, 0)),
-        MediaType::Calibre,
-    ))
+    let frame = Arc::new(ImageFrame::new(pixels, width, height, 0));
+
+    image_cache_put(key, Arc::clone(&frame));
+
+    Some(static_image_media(frame, MediaType::Calibre))
 }
 
 /// The page the render engine has drawn for an Office document — the fallback for a document
@@ -509,27 +541,31 @@ pub(super) fn load_pdf_first_page(
         preview_scale,
     );
 
+    // A page is drawn where it is shown at, and drawing one is the document opened and a page
+    // rastered — the whole of what a PDF hover costs. So the frame is held the way every other
+    // still is held: by the file's version and the box it was drawn into (see
+    // `load_static_image`). The pointer swept back over the same file, the same page shown
+    // again by a pin, and a second look at a page a hand only passed over once are a lookup
+    // rather than a second raster.
+    let key = ImageCacheKey {
+        path: path.to_path_buf(),
+        version: file_version(path),
+        width: target_width,
+        height: target_height,
+    };
+
+    if let Some(frame) = image_cache_get(&key) {
+        return Some(static_image_media(frame, MediaType::Pdf));
+    }
+
     let (pixels, width, height) =
         pdf_preview::render_first_page(path, target_width, target_height)?;
 
-    let frame = ImageFrame::new(pixels, width, height, 0);
+    let frame = Arc::new(ImageFrame::new(pixels, width, height, 0));
 
-    Some(MediaData {
-        frames: vec![Arc::new(frame)],
-        shared_frames: None,
-        all_frames_loaded: None,
-        current_frame: 0,
-        last_frame_time: Instant::now(),
-        media_type: MediaType::Pdf,
-        stream_cancel: None,
-        video_process: None,
-        loading_start: None,
-        text_state: None,
-        audio_scale: None,
-        animation: AnimationPlayback::default(),
-        paused: false,
-        shown_for_the_hand: None,
-    })
+    image_cache_put(key, Arc::clone(&frame));
+
+    Some(static_image_media(frame, MediaType::Pdf))
 }
 
 /// Render a page of an Office document into the box the layout planned.
@@ -780,4 +816,133 @@ pub(super) fn load_video_thumbnail(
         paused: false,
         shown_for_the_hand: None,
     })
+}
+
+#[cfg(test)]
+mod pdf_hover_tests {
+    use super::*;
+    use crate::config::config::PreviewScale;
+
+    /// A two-page PDF, written the way the format is written: a cross-reference table of the byte
+    /// offset each object begins at, and a trailer naming the catalogue.
+    fn two_page_pdf() -> Vec<u8> {
+        fn page_content(page: &str) -> String {
+            format!(
+                "1 0 0 RG 3 w 40 40 515 762 re S BT /F1 36 Tf 72 700 Td ({page}) Tj ET \
+                 0 0 1 RG 3 w 72 660 m 523 660 l S"
+            )
+        }
+
+        let first = page_content("Page one");
+        let second = page_content("Page two");
+
+        let objects: Vec<String> = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{first}\nendstream", first.len() + 1),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{second}\nendstream", second.len() + 1),
+        ];
+
+        let mut document: Vec<u8> = Vec::new();
+        document.extend_from_slice(b"%PDF-1.4\n");
+
+        let mut offsets: Vec<usize> = Vec::with_capacity(objects.len());
+        for (index, body) in objects.iter().enumerate() {
+            offsets.push(document.len());
+            document.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
+        }
+
+        let xref_at = document.len();
+        document.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
+        document.extend_from_slice(b"0000000000 65535 f \n");
+        for offset in &offsets {
+            document.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        document.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
+        );
+
+        document
+    }
+
+    /// The frame a preview is drawn from, as the RGBA a PNG holds: the frame's own pixels are
+    /// BGRA, which is what a Windows surface is.
+    fn rgba_of(frame: &ImageFrame) -> Vec<u8> {
+        let mut rgba = Vec::with_capacity(frame.pixels.len());
+        for pixel in frame.pixels.chunks_exact(4) {
+            rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+        }
+        rgba
+    }
+
+    /// What a hover on a PDF pays, measured through the loader a hover goes through: the document
+    /// opened and a page rastered the first time, and the frame the image cache holds the second
+    /// time — which is the whole of the change, said in numbers rather than by inspection.
+    #[test]
+    fn pdf_hover_is_a_lookup_after_the_first_draw() {
+        pdf_preview::initialize_apartment();
+
+        let folder = std::env::temp_dir().join("rust-hover-preview-pdf-instant");
+        std::fs::create_dir_all(&folder).expect("a folder to write the document into");
+        let path = folder.join("two-pages.pdf");
+        std::fs::write(&path, two_page_pdf()).expect("a document to hover");
+
+        let (room_width, room_height) = (1400, 1000);
+
+        let started = Instant::now();
+        let cold_media = load_pdf_first_page(&path, room_width, room_height, PreviewScale::FitToScreen)
+            .expect("the first page of the document");
+        let cold = started.elapsed();
+
+        let started = Instant::now();
+        let warm_media = load_pdf_first_page(&path, room_width, room_height, PreviewScale::FitToScreen)
+            .expect("the same page, handed back");
+        let warm = started.elapsed();
+
+        println!("PDF hover, first ask of the file: {cold:?}");
+        println!("PDF hover, next ask of the same file: {warm:?}");
+
+        assert_eq!(
+            (cold_media.current_width(), cold_media.current_height()),
+            (warm_media.current_width(), warm_media.current_height()),
+            "the frame handed back is the page that was drawn"
+        );
+        assert!(
+            warm_media.current_width() > 0 && warm_media.current_height() > 0,
+            "the page was drawn at a size rather than not at all"
+        );
+        assert!(
+            warm < Duration::from_millis(20),
+            "a second hover of the same file is a lookup rather than a second raster, and took {warm:?}"
+        );
+        assert!(
+            warm * 4 < cold,
+            "the frame the cache holds is what a second hover pays, and it took {warm:?} against the \
+             first ask's {cold:?}"
+        );
+
+        let frame = &warm_media.frames[0];
+        let shots = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("preview-shots");
+        std::fs::create_dir_all(&shots).expect("a folder to write the picture into");
+        let shot = shots.join("pdf-hover-page.png");
+        image::save_buffer(
+            &shot,
+            &rgba_of(frame),
+            frame.width,
+            frame.height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .expect("a picture of the page");
+
+        println!("PDF hover, the frame the second ask drew: {}", shot.display());
+    }
 }

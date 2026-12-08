@@ -1057,3 +1057,42 @@ fn a_model_is_named_by_its_list_and_gated_by_the_three_d_switch() {
 
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+/// **A document holds the pointer through the box it is drawn in, and nothing else does.**
+///
+/// A page of a document is the one picture a hand has business reaching: the wheel that turns its
+/// page is over the window the page is in (see `hover_page`). A picture placed beside the hand must
+/// not become a preview a hand sweeping past sticks to, so the rule is asked of the kind on screen
+/// as well as of the box — and a picture answers nothing here.
+#[test]
+fn pdf_hover_a_document_holds_the_pointer_through_its_own_box() {
+    let _stand_in = POINTER_STAND_IN.lock().expect("the pointer's own state");
+
+    let the_window = (100, 100, 400, 500);
+    crate::app::seam::PREVIEW_SCREEN_RECT.publish(Some(the_window));
+
+    // A picture on screen is not a document, and a picture does not hold the pointer.
+    crate::app::seam::DOCUMENT_ON_SCREEN.store(false, Ordering::Release);
+    assert!(
+        !preview_pointer_hold(200, 200),
+        "a picture is closed by the pointer arriving on it"
+    );
+
+    // The same box with a document in it holds the pointer, and only inside the box.
+    crate::app::seam::DOCUMENT_ON_SCREEN.store(true, Ordering::Release);
+    assert!(
+        preview_pointer_hold(200, 200),
+        "a pointer on the page of a document is a pointer the document keeps"
+    );
+    assert!(
+        !preview_pointer_hold(200, 500),
+        "a pointer below the window has left the document"
+    );
+    assert!(
+        !preview_pointer_hold(99, 200),
+        "a pointer to the left of the window has left the document"
+    );
+
+    crate::app::seam::DOCUMENT_ON_SCREEN.store(false, Ordering::Release);
+    crate::app::seam::PREVIEW_SCREEN_RECT.publish(None);
+}

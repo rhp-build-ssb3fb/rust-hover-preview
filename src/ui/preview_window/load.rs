@@ -1353,11 +1353,14 @@ mod pdf_hover_tests {
         .expect("a window to send the wheel to");
 
         let opens_before = pdf_preview::opens_of(&path);
+        // A notch turned towards the reader, which is the notch that goes on to the next page: the
+        // high word of `wParam` carries it, and the negative one is the hand pulling the wheel down
+        // over the page rather than pushing it away (see the arm in `window_proc`).
         unsafe {
             super::super::window_proc(
                 wheel_window,
                 windows::Win32::UI::WindowsAndMessaging::WM_MOUSEWHEEL,
-                WPARAM(120usize << 16),
+                WPARAM(0xFF88usize << 16),
                 LPARAM(0),
             );
         }
@@ -1393,6 +1396,22 @@ mod pdf_hover_tests {
             width,
             height,
             shots.join("pdf-hover-page-two.png").display()
+        );
+
+        // And a notch the other way is the page before it, through the same procedure: the wheel is
+        // a turn in both directions, not a step that only ever goes on.
+        unsafe {
+            super::super::window_proc(
+                wheel_window,
+                windows::Win32::UI::WindowsAndMessaging::WM_MOUSEWHEEL,
+                WPARAM(120usize << 16),
+                LPARAM(0),
+            );
+        }
+        assert_eq!(
+            super::super::hover_page::page_for(&path),
+            0,
+            "a wheel turned the other way is the page before"
         );
 
         unsafe {

@@ -578,6 +578,13 @@ pub fn run_preview_window() {
                 webview_preview::showing_path().is_some_and(|path| html_is_engine_drawn(&path)),
                 Ordering::Release,
             );
+            // And whether what is on screen is a document, which is the fact that holds the pointer
+            // through the preview's own box: a page of a document is the one picture a hand reaches
+            // for, to turn it (see `crate::app::seam::DOCUMENT_ON_SCREEN` and `hover_page`).
+            crate::app::seam::DOCUMENT_ON_SCREEN.store(
+                matches!(current_media_type(), Some(MediaType::Pdf)),
+                Ordering::Release,
+            );
             // And the boxes a press on one of a standing pin's own buttons is answered in, which the
             // hook reads a press against and cannot lay out for itself (see
             // `publish_pin_button_boxes`).

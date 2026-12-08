@@ -557,6 +557,9 @@ pub(super) fn load_pdf_first_page(
     // page is drawn would be a preview wider than the display it is shown on (see `pdf_two_page`).
     let two_page = crate::engines::pdf_viewer::pdf_two_page();
     let right_to_left = crate::engines::pdf_viewer::pdf_right_to_left();
+    // The page of the document the hover is on: its first, unless a wheel over the hover
+    // turned it (see `hover_page`).
+    let page = super::hover_page::page_for(path);
     let (drawn_width, drawn_height) = if two_page {
         (page_width.saturating_mul(2), page_height)
     } else {
@@ -582,7 +585,7 @@ pub(super) fn load_pdf_first_page(
         version: file_version(path),
         width: target_width,
         height: target_height,
-        page: 0,
+        page,
         spread: two_page,
         right_to_left: two_page && right_to_left,
     };
@@ -592,9 +595,9 @@ pub(super) fn load_pdf_first_page(
     }
 
     let (pixels, width, height) = if two_page {
-        pdf_preview::render_spread(path, 0, target_width, target_height, right_to_left)?
+        pdf_preview::render_spread(path, page, target_width, target_height, right_to_left)?
     } else {
-        pdf_preview::render_first_page(path, target_width, target_height)?
+        pdf_preview::render_page_at(path, page, target_width, target_height)?
     };
 
     let frame = Arc::new(ImageFrame::new(pixels, width, height, 0));

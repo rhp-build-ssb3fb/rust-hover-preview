@@ -18,7 +18,13 @@ jobs:
       # the test target on its own first, so a compile error lands in a log small enough to read
       # whole (the run below it is minutes of output, and the viewer truncates a log that size).
       - name: Compile the tests
-        run: cargo test --no-run --release 2>&1 | Tee-Object compile.log
+        run: |
+          cargo test --no-run --release 2>&1 | Tee-Object compile.log | Out-Null
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Select-String -Path compile.log -Pattern 'error(\[|:)' -Context 1,8 | Out-String -Width 400 | Write-Host
+          }
+          exit $code
         shell: pwsh
       # that loader drew, written out as a picture: `pdf_instant` prints the first ask of a file
       # beside the next one and leaves the frame behind for the upload below.
@@ -69,3 +75,4 @@ jobs:
 # rebuild trigger 2026-12-08 d: the tray rows name their ids
 # rebuild trigger 2026-12-08 e: a Word document read, edited and written back
 # rebuild trigger 2026-12-08 f: the capture harness names its own imports
+# rebuild trigger 2026-12-08 g: a compile error prints itself and nothing else

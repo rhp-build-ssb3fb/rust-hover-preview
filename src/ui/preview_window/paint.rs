@@ -246,7 +246,7 @@ pub(super) fn a_documents_band_is_the_viewers(media: MediaType, owner: isize) ->
 /// is the single page this app reads and draws itself, exactly as before.
 pub(super) fn the_document_holds_the_band(media: MediaType, owner: isize) -> bool {
     let _ = owner;
-    media == MediaType::Pdf && crate::engines::pdf_viewer::pdf_full_mode()
+    media == MediaType::Pdf && crate::engines::pdf_viewer::a_document_is_chromiums()
 }
 
 /// Whether the chrome's own rows of a pinned window are the pin's claim rather than its chrome:
@@ -2064,4 +2064,4 @@ unsafe fn show_at_the_wait(hwnd: HWND, pl: &PendingLoad, media: MediaData) {
         SWP_NOACTIVATE | SWP_SHOWWINDOW,
     );
     let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-}
+    }

@@ -14,21 +14,23 @@
 use super::*;
 
 /// How far in from the frame's edges the marks are kept.
-const INSET: i32 = 8;
+const INSET: i32 = 10;
 /// The side of one mark's box.
-const MARK: i32 = 20;
+const MARK: i32 = 30;
 /// The gap between the two marks.
-const GAP: i32 = 6;
+const GAP: i32 = 8;
 /// The side of the square an arrow is drawn in.
-const ARROW: i32 = 24;
+const ARROW: i32 = 30;
 /// The colour a mark is drawn in when its setting is on.
 const LIT: [u8; 4] = [38, 118, 214, 255];
 /// And when it is off.
 const OFF: [u8; 4] = [104, 104, 104, 235];
 /// The colour of the arrows that turn a page: chrome, not a setting, so quieter than either mark.
-const QUIET: [u8; 4] = [96, 96, 96, 140];
+const QUIET: [u8; 4] = [64, 64, 64, 215];
 /// What the marks sit on, so they read on a page of any colour rather than only on white.
 const BACKING: [u8; 4] = [255, 255, 255, 150];
+/// The paper of the two pages a lit mark is cut out of its own colour with.
+const PAPER: [u8; 4] = [255, 255, 255, 255];
 
 /// The boxes the marks and the arrows stand in, in the pixels of the frame on screen.
 #[derive(Clone, Copy, Debug)]
@@ -173,19 +175,22 @@ fn two_facing_pages(
     rect: (i32, i32, i32, i32),
     on: bool,
 ) {
-    let colour = if on { LIT } else { OFF };
     let (left, top, right, bottom) = rect;
     let middle = (left + right) / 2;
-    let (page_top, page_bottom) = (top + 4, bottom - 4);
-    let left_page = (left + 3, page_top, middle - 1, page_bottom);
-    let right_page = (middle + 1, page_top, right - 3, page_bottom);
+    let (page_top, page_bottom) = (top + 7, bottom - 7);
+    let left_page = (left + 6, page_top, middle - 2, page_bottom);
+    let right_page = (middle + 2, page_top, right - 6, page_bottom);
 
+    // **A setting that is on is a square of its own colour with the two pages cut out of it**, which
+    // is what makes it read across a desk; a setting that is off is the two pages outlined and
+    // nothing else, so the difference between the two is the difference between a mark and a page.
     if on {
-        fill(pixels, width, height, left_page, colour);
-        fill(pixels, width, height, right_page, colour);
+        fill(pixels, width, height, rect, LIT);
+        fill(pixels, width, height, left_page, PAPER);
+        fill(pixels, width, height, right_page, PAPER);
     } else {
-        outline(pixels, width, height, left_page, colour);
-        outline(pixels, width, height, right_page, colour);
+        outline(pixels, width, height, left_page, OFF);
+        outline(pixels, width, height, right_page, OFF);
     }
 }
 
@@ -199,30 +204,32 @@ fn pages_read_right_to_left(
     rect: (i32, i32, i32, i32),
     on: bool,
 ) {
-    let colour = if on { LIT } else { OFF };
     let (left, top, right, bottom) = rect;
     let middle = (left + right) / 2;
-    let page_top = bottom - 9;
-    let page_bottom = bottom - 4;
-    let left_page = (left + 2, page_top, middle - 1, page_bottom);
-    let right_page = (middle + 1, page_top, right - 2, page_bottom);
+    let page_top = bottom - 12;
+    let page_bottom = bottom - 6;
+    let left_page = (left + 5, page_top, middle - 1, page_bottom);
+    let right_page = (middle + 1, page_top, right - 5, page_bottom);
+    let ink = if on { PAPER } else { OFF };
 
     if on {
-        fill(pixels, width, height, left_page, colour);
-        fill(pixels, width, height, right_page, colour);
+        fill(pixels, width, height, rect, LIT);
+        fill(pixels, width, height, left_page, ink);
+        fill(pixels, width, height, right_page, ink);
     } else {
-        outline(pixels, width, height, left_page, colour);
-        outline(pixels, width, height, right_page, colour);
+        outline(pixels, width, height, left_page, ink);
+        outline(pixels, width, height, right_page, ink);
     }
 
-    // The arrow over the pages, pointing the way they are read.
+    // The arrow over the pages, pointing the way they are read: right to left when the setting is
+    // on, and the other way when it is off, so the direction itself says which way the book is held.
     arrow_shape(
         pixels,
         width,
         height,
-        (left + 2, top + 3, right - 2, page_top - 2),
+        (left + 5, top + 6, right - 5, page_top - 2),
         on,
-        colour,
+        ink,
     );
 }
 

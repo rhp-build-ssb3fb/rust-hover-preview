@@ -14,8 +14,8 @@ use crate::text::text_paint::{
     character_advances, fill_rect, plain_style, run_width, scaled, DibSurface, RunPainter, TextStyle,
 };
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::{HDC, RECT};
-use windows::Win32::Graphics::Gdi::{BitBlt, SRCCOPY};
+use windows::Win32::Foundation::RECT;
+use windows::Win32::Graphics::Gdi::{BitBlt, HDC, SRCCOPY};
 
 /// Where the caret sits: which paragraph, and how many characters into it.
 ///

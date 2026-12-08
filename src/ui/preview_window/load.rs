@@ -37,6 +37,8 @@ pub(super) fn load_static_image(
             version: file_version(path),
             width: target_width,
             height: target_height,
+            page: 0,
+            spread: false,
         }
     });
 
@@ -161,6 +163,8 @@ pub(super) fn load_design_preview(
         version: file_version(path),
         width: target_width,
         height: target_height,
+        page: 0,
+        spread: false,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -224,6 +228,8 @@ pub(super) fn load_engine_page(
         version: file_version(page),
         width: target_width,
         height: target_height,
+        page: 0,
+        spread: false,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -301,6 +307,8 @@ pub(super) fn load_book_page(
         version: file_version(page),
         width: target_width,
         height: target_height,
+        page: 0,
+        spread: false,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -391,6 +399,8 @@ pub(super) fn load_magick_picture(
                 version: file_version(path),
                 width: target_width,
                 height: target_height,
+                page: 0,
+                spread: false,
             })
         }
         // A file the engine has developed nothing for is a file with no size to key a frame
@@ -501,6 +511,8 @@ pub(super) fn load_vector_preview(
         version: file_version(path),
         width: target_width,
         height: target_height,
+        page: 0,
+        spread: false,
     };
 
     if let Some(frame) = image_cache_get(&key) {
@@ -533,9 +545,21 @@ pub(super) fn load_pdf_first_page(
         pdf_preview::DEFAULT_PAGE_WIDTH,
         pdf_preview::DEFAULT_PAGE_HEIGHT,
     ));
+
+    // A document drawn two pages at a time is a document two pages wide, and it is the *spread* that
+    // is fitted into the room rather than one page of it: two pages each drawn at the size a single
+    // page is drawn would be a preview wider than the display it is shown on (see `pdf_two_page`).
+    let two_page = crate::engines::pdf_viewer::pdf_two_page();
+    let right_to_left = crate::engines::pdf_viewer::pdf_right_to_left();
+    let (drawn_width, drawn_height) = if two_page {
+        (page_width.saturating_mul(2), page_height)
+    } else {
+        (page_width, page_height)
+    };
+
     let (target_width, target_height) = scale_dimensions(
-        page_width,
-        page_height,
+        drawn_width,
+        drawn_height,
         max_width,
         max_height,
         preview_scale,
@@ -552,14 +576,19 @@ pub(super) fn load_pdf_first_page(
         version: file_version(path),
         width: target_width,
         height: target_height,
+        page: 0,
+        spread: two_page,
     };
 
     if let Some(frame) = image_cache_get(&key) {
         return Some(static_image_media(frame, MediaType::Pdf));
     }
 
-    let (pixels, width, height) =
-        pdf_preview::render_first_page(path, target_width, target_height)?;
+    let (pixels, width, height) = if two_page {
+        pdf_preview::render_spread(path, 0, target_width, target_height, right_to_left)?
+    } else {
+        pdf_preview::render_first_page(path, target_width, target_height)?
+    };
 
     let frame = Arc::new(ImageFrame::new(pixels, width, height, 0));
 

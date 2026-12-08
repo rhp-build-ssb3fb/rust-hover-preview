@@ -89,3 +89,4 @@ jobs:
 # rebuild trigger 2026-12-08 l: every docx test writes its own package
 # rebuild trigger 2026-12-08 m: the capture asks the window to paint itself
 # rebuild trigger 2026-12-08 n: one ink count, not two
+# rebuild trigger 2026-12-08 o: the pin's keys include the editor's

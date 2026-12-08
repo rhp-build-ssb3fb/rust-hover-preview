@@ -75,6 +75,7 @@ use crate::config::config::{
     DEFAULT_GENERAL_DISK_CACHE_MB, DEFAULT_HOVER_DELAY_MS, DEFAULT_HTML_BACKGROUND,
     DEFAULT_IMAGE_BACKGROUND, DEFAULT_IMAGE_CACHE_MB, DEFAULT_IMAGE_DISK_CACHE_MB,
     DEFAULT_MODEL_SCALE, DEFAULT_OTHERS_CACHE_MB, DEFAULT_PDF_AUTOFOCUS, DEFAULT_PDF_FULL_MODE,
+    DEFAULT_PDF_RIGHT_TO_LEFT, DEFAULT_PDF_TWO_PAGE,
     DEFAULT_PIN_MODE_AUDIO_END_OF_FILE, DEFAULT_PIN_MODE_AUDIO_SHUFFLE,
     DEFAULT_PIN_MODE_IMAGE_SHUFFLE, DEFAULT_PIN_MODE_VIDEO_END_OF_FILE,
     DEFAULT_PIN_MODE_VIDEO_SHUFFLE, DEFAULT_PREVIEW_SCALE, DEFAULT_SAME_FILE_REHOVER_DELAY_MS,
@@ -986,6 +987,40 @@ pub(super) unsafe fn populate_context_menu(
     let pdf_menu_guard = MenuGuard::new()?;
     let pdf_menu = pdf_menu_guard.handle();
     let _ = pdf_pin_mode_guard.append_to(pdf_menu, MF_STRING, w!("Pin Mode"));
+
+    // And the two rows about a document drawn two pages at a time, which are the page's rather than
+    // the pin's: a spread is this app's own drawing, so it is the same row for a hover and for a pin's
+    // band — and it is the row that takes a pinned document back out of Chromium's hands, because a
+    // browser window holds one page (see `pdf_two_page` and `chromium_draws`).
+    append_labeled_item(
+        pdf_menu,
+        MF_STRING
+            | if snap.pdf_two_page {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PDF_TWO_PAGE,
+        &default_label("Two Page", DEFAULT_PDF_TWO_PAGE),
+    );
+    append_labeled_item(
+        pdf_menu,
+        MF_STRING
+            // Which side a page is on is a question about a spread, so the row goes grey where there
+            // is no spread for it to answer (see `pdf_right_to_left`).
+            | if snap.pdf_two_page {
+                MF_ENABLED
+            } else {
+                MF_GRAYED
+            }
+            | if snap.pdf_right_to_left {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            },
+        ID_TRAY_PDF_RIGHT_TO_LEFT,
+        &default_label("Right to Left", DEFAULT_PDF_RIGHT_TO_LEFT),
+    );
     let _ = pdf_menu_guard.append_to(preview_settings, MF_STRING, w!("PDF"));
 
     // The theme no longer hangs on the top menu beside the text preview it themes: it is
@@ -2058,4 +2093,4 @@ pub(super) fn subtitles_label(engine: VideoEngine, mpv_installed: bool) -> Strin
     } else {
         "Subtitles (Expensive)".to_string()
     }
-}
+        }

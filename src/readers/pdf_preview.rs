@@ -540,7 +540,7 @@ mod page_turn_tests {
     use super::*;
 
     #[test]
-    fn a_wheel_turns_one_page_at_a_time_and_stops_at_the_ends() {
+    fn pdf_hover_a_wheel_turns_one_page_at_a_time_and_stops_at_the_ends() {
         assert_eq!(turned_page(0, 1, 3, false), 1);
         assert_eq!(turned_page(1, 1, 3, false), 2);
         assert_eq!(turned_page(2, 1, 3, false), 2, "the last page is the last");
@@ -549,7 +549,7 @@ mod page_turn_tests {
     }
 
     #[test]
-    fn a_spread_turns_two_pages_and_begins_on_a_page_it_can_hold() {
+    fn pdf_hover_a_spread_turns_two_pages_and_begins_on_a_page_it_can_hold() {
         assert_eq!(turned_page(0, 1, 6, true), 2);
         assert_eq!(turned_page(2, 1, 6, true), 4);
         assert_eq!(
@@ -566,7 +566,7 @@ mod page_turn_tests {
     }
 
     #[test]
-    fn a_document_of_no_pages_is_the_first_page() {
+    fn pdf_hover_a_document_of_no_pages_is_the_first_page() {
         assert_eq!(turned_page(0, 1, 0, false), 0);
     }
 }

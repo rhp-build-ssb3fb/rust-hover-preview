@@ -795,6 +795,44 @@ pub(in super::super) fn toggle_pdf_full_mode() {
     refresh_preview();
 }
 
+/// Whether a document is drawn two pages at a time — `Preview Settings → PDF → Two Page`.
+///
+/// **A spread is another drawing of the same file rather than a different file, so what is on screen
+/// is built again from the hover it came from**: the image cache holds a spread apart from a single
+/// page (see `ImageCacheKey`), and the frame a preview already holds is the page the row has just
+/// turned off. A pinned document is a band this app draws only while the row is on — the row takes it
+/// back out of Chromium's hands — so a viewer standing in the band is let go of the same way
+/// `Full Mode` lets go of one (see `the_bands_pdf_viewer_is_owed`).
+pub(in super::super) fn toggle_pdf_two_page() {
+    let two_page = commit_config(|config| {
+        config.pdf_two_page = !config.pdf_two_page;
+        config.pdf_two_page
+    });
+
+    if two_page {
+        if !the_rings_are_the_road() {
+            crate::engines::pdf_viewer::close_the_pins();
+        }
+        send_preview(PreviewMessage::ClosePdfPins);
+    }
+
+    refresh_preview();
+}
+
+/// Which way a two-page document is read — `Preview Settings → PDF → Two Page → Right to Left`.
+///
+/// **Nothing but the drawing changes, and the drawing is the frame's**: the page a reader comes to
+/// first moves from the left of the spread to the right, so the frame a preview holds is the other
+/// way round and is built again (see `pdf_right_to_left`).
+pub(in super::super) fn toggle_pdf_right_to_left() {
+    publish_config_change(
+        |config| {
+            config.pdf_right_to_left = !config.pdf_right_to_left;
+        },
+        &[PreviewMessage::Refresh],
+    );
+}
+
 /// The switch above a sound's levels: whether a file's measured loudness is brought to one level
 /// before it is played, which is read where a player is started the way the level
 /// beside it is — nothing on screen is rebuilt, and a sound already playing is left where it is.

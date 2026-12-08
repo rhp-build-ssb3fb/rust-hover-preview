@@ -660,6 +660,16 @@ impl AppConfig {
         );
         ini.set(
             CONFIG_SECTION,
+            "pdf_two_page",
+            Some(self.pdf_two_page.to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
+            "pdf_right_to_left",
+            Some(self.pdf_right_to_left.to_string()),
+        );
+        ini.set(
+            CONFIG_SECTION,
             "custom_preview_enabled",
             Some(self.custom_preview_enabled.to_string()),
         );
@@ -1455,6 +1465,12 @@ impl AppConfig {
         }
         if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pdf_full_mode") {
             self.pdf_full_mode = value;
+        }
+        if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pdf_two_page") {
+            self.pdf_two_page = value;
+        }
+        if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "pdf_right_to_left") {
+            self.pdf_right_to_left = value;
         }
         if let Ok(Some(value)) = ini.getboolcoerce(CONFIG_SECTION, "custom_preview_enabled") {
             self.custom_preview_enabled = value;

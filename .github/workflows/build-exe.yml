@@ -87,3 +87,4 @@ jobs:
 # rebuild trigger 2026-12-08 j: the editor window wears this app's frame, and a build error prints itself
 # rebuild trigger 2026-12-08 k: painting is Gdi's, HDC included
 # rebuild trigger 2026-12-08 l: every docx test writes its own package
+# rebuild trigger 2026-12-08 m: the capture asks the window to paint itself

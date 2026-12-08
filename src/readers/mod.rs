@@ -5,6 +5,7 @@ pub(crate) mod audio_track;
 pub(crate) mod bcn;
 pub(crate) mod comic_preview;
 pub(crate) mod dds_image;
+pub(crate) mod docx_text;
 pub(crate) mod eps_image;
 pub(crate) mod font_preview;
 pub(crate) mod heif_sequence;

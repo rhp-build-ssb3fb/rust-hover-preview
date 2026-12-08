@@ -100,3 +100,4 @@ jobs:
 # rebuild trigger 2026-12-08 p: the door test has a step
 # rebuild trigger 2026-12-08 q: both directions of the pinned spread ship
 # rebuild trigger 2026-12-08 r: a spread's direction is part of its frame
+# rebuild trigger 2026-12-08 s: the capture test owns the configuration while it draws

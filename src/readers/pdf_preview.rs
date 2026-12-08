@@ -390,6 +390,121 @@ pub fn render_book_page(
     decode_rendered_page(&bytes, render_width, render_height)
 }
 
+/// The gap left between the two pages of a spread, in the pixels of the frame the spread is
+drawn into.
+const SPREAD_GUTTER: u32 = 12;
+
+/// How many pages a document holds, asked of the engine that reads it.
+///
+/// Nothing is drawn to answer it: the page count is a fact about the document, and it is what a
+/// spread's page keys are walked against.
+pub fn page_count(path: &Path) -> Option<u32> {
+    if !has_pdf_header(path) {
+        return None;
+    }
+
+    let document = open_document(path)?;
+    let count = document.PageCount().ok()?;
+
+    (count > 0).then_some(count)
+}
+
+/// Two facing pages of a document, drawn into one frame the way a book is held open.
+///
+/// `first_page` is the page on the *left* of the spread in left-to-right order and on the *right*
+in right-to-left order — which is to say it is the page the reader comes to first, and where it is
+put is what `right_to_left` decides. The page that follows it is drawn facing it, and a document
+whose pages run out on `first_page` — the last page of an odd-count document — is drawn alone on
+the side its own order starts from, which is the right-hand side of a book in Arabic and the left
+of one in English.
+///
+/// What comes back is BGRA at the size of the box it was asked for, with the two pages fitted into
+their halves of it rather than stretched: each page keeps its own shape, the gutter between them
+is [`SPREAD_GUTTER`], and the space above and below a page that is shorter than the box is the
+backdrop the preview composites over.
+pub fn render_spread(
+    path: &Path,
+    first_page: u32,
+    max_width: u32,
+    max_height: u32,
+    right_to_left: bool,
+) -> Option<(Vec<u8>, u32, u32)> {
+    if !has_pdf_header(path) {
+        return None;
+    }
+
+    let document = open_document(path)?;
+    let count = document.PageCount().ok()?;
+    if count == 0 || max_width == 0 || max_height == 0 {
+        return None;
+    }
+
+    // A spread is two pages wide, and the box it is drawn into is the room the layout gave one
+    // page: each page gets half of that room, less the gutter between them.
+    let half = max_width.saturating_sub(SPREAD_GUTTER) / 2;
+    if half == 0 {
+        return None;
+    }
+    let right_x = max_width - half;
+
+    let first = first_page.min(count - 1);
+    let following = (first + 1 < count).then_some(first + 1);
+
+    let mut canvas = image::RgbaImage::from_pixel(
+        max_width,
+        max_height,
+        image::Rgba([255, 255, 255, 255]),
+    );
+
+    match following {
+        Some(following) => {
+            let (left, right) = if right_to_left {
+                (following, first)
+            } else {
+                (first, following)
+            };
+
+            draw_page_into(&mut canvas, &document, left, half, max_height, 0)?;
+            draw_page_into(&mut canvas, &document, right, half, max_height, right_x)?;
+        }
+        // The page a document ends on is held open on the side its own reading starts from.
+        None => {
+            let x = if right_to_left { right_x } else { 0 };
+            draw_page_into(&mut canvas, &document, first, half, max_height, x)?;
+        }
+    }
+
+    let (width, height) = (canvas.width(), canvas.height());
+    Some((opaque_bgra(canvas.as_raw()), width, height))
+}
+
+/// One page of a spread drawn into the canvas at `x`, fitted into a `box_width` by `box_height`
+/// half of it and centred in that height.
+fn draw_page_into(
+    canvas: &mut image::RgbaImage,
+    document: &PdfDocument,
+    index: u32,
+    box_width: u32,
+    box_height: u32,
+    x: u32,
+) -> Option<()> {
+    let page = document.GetPage(index).ok()?;
+    let size = page.Size().ok()?;
+    let (width, height) = fit_page(size.Width, size.Height, box_width, box_height)?;
+
+    let bytes = render_page(&page, width, height)?;
+    let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()
+        .ok()?;
+    reader.limits(image_decode_limits());
+    let drawn = reader.decode().ok()?.to_rgba8();
+
+    let top = box_height.saturating_sub(drawn.height()) / 2;
+    image::imageops::overlay(canvas, &drawn, i64::from(x), i64::from(top));
+
+    Some(())
+}
+
 /// The page the engine encoded, read into the frame this module hands on.
 ///
 /// The page is read under the same limits as every other decode of this app, so what a hover can
@@ -876,4 +991,138 @@ mod tests {
             );
         }
     }
+    /// The two pages of a document, written the way the format is written: a cross-reference
+    /// table of the byte offset each object begins at, and a trailer naming the catalogue.
+    fn two_page_pdf() -> Vec<u8> {
+        fn page_content(page: &str) -> String {
+            format!(
+                "1 0 0 RG 3 w 40 40 515 762 re S BT /F1 36 Tf 72 700 Td ({page}) Tj ET \
+                 0 0 1 RG 3 w 72 660 m 523 660 l S"
+            )
+        }
+
+        let first = page_content("Page one");
+        let second = page_content("Page two");
+
+        let objects: Vec<String> = vec![
+            "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+            "<< /Type /Pages /Kids [3 0 R 6 0 R] /Count 2 >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{first}\nendstream", first.len() + 1),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string(),
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 7 0 R >>".to_string(),
+            format!("<< /Length {} >>\nstream\n{second}\nendstream", second.len() + 1),
+        ];
+
+        let mut document: Vec<u8> = Vec::new();
+        document.extend_from_slice(b"%PDF-1.4\n");
+
+        let mut offsets: Vec<usize> = Vec::with_capacity(objects.len());
+        for (index, body) in objects.iter().enumerate() {
+            offsets.push(document.len());
+            document.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
+        }
+
+        let xref_at = document.len();
+        document.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
+        document.extend_from_slice(b"0000000000 65535 f \n");
+        for offset in &offsets {
+            document.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        document.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
+        );
+
+        document
+    }
+
+    /// A column of a frame, as the RGBA a PNG holds: the frame's own pixels are BGRA.
+    fn column_of(frame: &[u8], width: u32, height: u32, from_x: u32, columns: u32) -> Vec<u8> {
+        let mut out = Vec::with_capacity((columns * height * 4) as usize);
+        for y in 0..height {
+            for x in from_x..(from_x + columns).min(width) {
+                let at = ((y * width + x) * 4) as usize;
+                out.extend_from_slice(&[frame[at + 2], frame[at + 1], frame[at], 255]);
+            }
+        }
+        out
+    }
+
+    /// The whole frame as the RGBA a PNG holds.
+    fn rgba_of(frame: &[u8]) -> Vec<u8> {
+        let mut rgba = Vec::with_capacity(frame.len());
+        for pixel in frame.chunks_exact(4) {
+            rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+        }
+        rgba
+    }
+
+    /// A two-page view, drawn in both reading orders: the pages are the same two pages, and which
+    /// side each is on is what the order decides. The pictures are left where the CI job collects
+    /// them, so what the test asserts can also be looked at.
+    #[test]
+    fn pdf_hover_a_spread_is_two_pages_drawn_facing_each_other() {
+        initialize_apartment();
+
+        let folder = std::env::temp_dir().join("rust-hover-preview-spread");
+        std::fs::create_dir_all(&folder).expect("a folder to write the document into");
+        let path = folder.join("spread.pdf");
+        std::fs::write(&path, two_page_pdf()).expect("a document to draw");
+
+        assert_eq!(page_count(&path), Some(2), "the document holds two pages");
+
+        let (room_width, room_height) = (1400, 1000);
+        let shots = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("preview-shots");
+        std::fs::create_dir_all(&shots).expect("a folder to write the pictures into");
+
+        let (left_to_right, width, height) =
+            render_spread(&path, 0, room_width, room_height, false).expect("the spread, left to right");
+        let (right_to_left, rtl_width, rtl_height) =
+            render_spread(&path, 0, room_width, room_height, true).expect("the spread, right to left");
+
+        assert_eq!((width, height), (rtl_width, rtl_height), "both orders are the same box");
+        assert_eq!(
+            left_to_right.len(),
+            (width as usize) * (height as usize) * 4,
+            "the frame is the size it reports"
+        );
+        assert_ne!(left_to_right, right_to_left, "the two orders are not the same picture");
+
+        // The page that is on the left in one order is the one on the right in the other: the
+        // first page's column in the left-to-right frame is the right-hand column of the
+        // right-to-left one, pixel for pixel.
+        let half = room_width.saturating_sub(SPREAD_GUTTER) / 2;
+        let right_x = room_width - half;
+        assert_eq!(
+            column_of(&left_to_right, width, height, 0, half),
+            column_of(&right_to_left, width, height, right_x, half),
+            "the first page stands on the left in one order and on the right in the other"
+        );
+
+        for (name, frame, order) in [
+            ("pdf-spread-left-to-right.png", &left_to_right, "left to right"),
+            ("pdf-spread-right-to-left.png", &right_to_left, "right to left"),
+        ] {
+            let shot = shots.join(name);
+            image::save_buffer(
+                &shot,
+                &rgba_of(frame),
+                width,
+                height,
+                image::ExtendedColorType::Rgba8,
+            )
+            .expect("a picture of the spread");
+            println!(
+                "PDF hover spread, {order}: {width} by {height} drawn into {}",
+                shot.display()
+            );
+        }
+    }
+
 }

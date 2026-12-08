@@ -362,6 +362,13 @@ define_tray_ids! {
     ID_TRAY_MPV_BASE : MPV_COMMANDS,
     ID_TRAY_INSTALL_BASE : INSTALL_COMMANDS,
     ID_TRAY_THEME_CUSTOM_BASE : MAX_TRAY_CUSTOM_THEMES,
+
+    // The two rows about drawing a document two pages at a time (see `pdf_two_page`). They are listed
+    // at the end of the table rather than beside the other PDF rows because an id is an id and
+    // nothing more: the menu puts them under `PDF` where they belong, and no id above this line moves
+    // for them.
+    ID_TRAY_PDF_TWO_PAGE : 1,
+    ID_TRAY_PDF_RIGHT_TO_LEFT : 1,
 }
 
 pub(crate) const FONT_SIZE_CHOICES: [(u32, u16); 12] = [

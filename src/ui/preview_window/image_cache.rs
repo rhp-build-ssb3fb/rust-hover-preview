@@ -50,6 +50,13 @@ pub(super) struct ImageCacheKey {
     /// two-page view drew would be handed back to a reader that has since turned the row off — and
     /// the other way round.
     pub(super) spread: bool,
+    /// Which way round a spread's two pages are drawn.
+    ///
+    /// The direction is part of the frame rather than a property of the window that asked for it:
+    /// `PDF -> Right to Left` turned on over a document already drawn is the same file at the same
+    /// box with its pages the other way round, so a key without this hands the order the row was
+    /// just moved away from back to the reader that moved it (see `render_spread`).
+    pub(super) right_to_left: bool,
 }
 
 #[derive(Default)]

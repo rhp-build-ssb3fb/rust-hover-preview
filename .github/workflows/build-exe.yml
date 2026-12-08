@@ -60,6 +60,8 @@ jobs:
             word.log
             door.log
             target/preview-shots/*.png
+            target/release/*.dll
+            *.zip
       - name: Publish release
         shell: pwsh
         env:
@@ -71,6 +73,28 @@ jobs:
           if (Test-Path target/preview-shots) {
             $assets += @(Get-ChildItem target/preview-shots/*.png | ForEach-Object { $_.FullName })
           }
+          # The portable build as one file: the app, the hook DLL a custom preview preset loads, and
+          # the `.portable` marker that keeps config.ini, theme, engines, webview and libreoffice
+          # beside the exe instead of in the user's folders (see `paths::portable`). Zipped with
+          # ZipFile rather than Compress-Archive, which skips a file whose name begins with a dot.
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $stage = "portable"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $stage | Out-Null
+          Copy-Item target/release/rust-hover-preview.exe $stage
+          if (Test-Path target/release/custom_preview_hook.dll) {
+            Copy-Item target/release/custom_preview_hook.dll $stage
+          } else {
+            Write-Host "custom_preview_hook.dll was not built"
+          }
+          New-Item -ItemType File -Force -Path (Join-Path $stage ".portable") | Out-Null
+          $zip = Join-Path (Get-Location).Path "rust-hover-preview_${version}_x64-portable.zip"
+          Remove-Item -Force $zip -ErrorAction SilentlyContinue
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory((Resolve-Path $stage).Path, $zip)
+          Write-Host "portable zip: $zip"
+          tar -tf $zip
+          $assets += $zip
           $notes = "PDF hover: the page is held after the first draw (v0.6.5)"
           if (Test-Path hover.log) {
             $measured = Select-String -Path hover.log -Pattern "PDF hover" | ForEach-Object { $_.Line.Trim() }
@@ -101,3 +125,4 @@ jobs:
 # rebuild trigger 2026-12-08 q: both directions of the pinned spread ship
 # rebuild trigger 2026-12-08 r: a spread's direction is part of its frame
 # rebuild trigger 2026-12-08 s: the capture test owns the configuration while it draws
+# rebuild trigger 2026-12-08 t: the release carries a portable zip

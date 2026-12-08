@@ -123,6 +123,8 @@ mod mpv_ipc;
 mod mpv_resident;
 mod never_shown;
 mod paint;
+#[cfg(test)]
+mod capture_probe;
 mod pin_bubble;
 mod pin_chrome_layout;
 mod pin_chrome_strips;

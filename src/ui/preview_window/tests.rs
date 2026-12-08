@@ -1032,6 +1032,7 @@ mod pin_swap_ffplay_native;
 mod pin_taskbar_window;
 mod pin_volume;
 mod pin_window_kind;
+mod pin_word_editor;
 mod pin_zoom;
 mod placement;
 pub(super) mod probes;

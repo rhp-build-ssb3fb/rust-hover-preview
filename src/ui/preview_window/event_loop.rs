@@ -2806,6 +2806,15 @@ pub fn run_preview_window() {
                                     refresh_requested = true
                                 }
                                 (_, true, Some(show)) => latest_preview_msg = Some(show),
+                                // A document is rebuilt from itself, which is what a wheel turning its
+                                // page asks for: the page state has moved, and the frame is the one
+                                // the loader makes of it where the window already is (see
+                                // `hover_page::turn` and `load_pdf_first_page`).
+                                (_, false, Some(show))
+                                    if matches!(current_media_type(), Some(MediaType::Pdf)) =>
+                                {
+                                    latest_preview_msg = Some(show)
+                                }
                                 // A page the engine was drawing is a window of the engine's
                                 // with no media of this app's behind it, so a switch that
                                 // stops the file being one the engine draws leaves nothing
@@ -4299,6 +4308,9 @@ pub fn run_preview_window() {
                 match preview_msg {
                     PreviewMessage::Show(path, x, y, avoid) => {
                         show_requested = true;
+                        // The page of the document this hover is on: the first, unless the file on
+                        // screen is this one and a wheel turned it (see `hover_page`).
+                        super::hover_page::note_shown(&path);
                         // A file a custom preset claims is drawn by that preset's program rather
                         // than by this app: its window is the picture, composed into a host of
                         // its own, so there is nothing here to lay out or paint (see
@@ -4519,6 +4531,9 @@ pub fn run_preview_window() {
                         // clear the media out from under the pin it now belongs to. The pin's own
                         // end is the only road that takes its window down.
                         note_pin_trace!("hover hide");
+                        // The page of the document that was on screen goes with it: a hover of the
+                        // same file later begins at its first page.
+                        super::hover_page::forget();
                         pin_lifecycle::take_the_hover_down(
                             hwnd,
                             &mut current_video_path,

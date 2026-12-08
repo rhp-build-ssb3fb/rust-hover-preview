@@ -1134,6 +1134,37 @@ pub(crate) fn pdf_full_mode() -> bool {
         .unwrap_or(true)
 }
 
+/// Whether a document is drawn two pages at a time — `Preview Settings → PDF → Two Page`, off where
+/// the app starts (see `DEFAULT_PDF_TWO_PAGE`).
+///
+/// **On, a document is a spread**: the page and the one after it, drawn side by side by this app
+/// rather than one page alone (see `readers::pdf_preview::render_spread`). It is a row about the
+/// drawing, so it is read where a document is drawn — the hover and the pin's band alike — and it is
+/// the row that takes a pinned document back out of Chromium's hands: a browser window holds one
+/// page, and a spread is not a thing it draws (see `chromium_draws`).
+///
+/// Read at every load rather than written into a frame, so the row moved under a pin that is up is
+/// the spread it is showing rather than the one it was drawn with.
+pub(crate) fn pdf_two_page() -> bool {
+    crate::CONFIG
+        .lock()
+        .map(|config| config.pdf_two_page)
+        .unwrap_or(false)
+}
+
+/// Which way a two-page document is read — `Preview Settings → PDF → Two Page → Right to Left`, off
+/// where the app starts (see `DEFAULT_PDF_RIGHT_TO_LEFT`).
+///
+/// **On, the page the reader comes to first is the right-hand one**, which is how a book in Arabic,
+/// Hebrew or Persian is held open. **Off, it is the left-hand one.** It is read only where a spread
+/// is drawn, so a document shown one page at a time has no side for a page to be on.
+pub(crate) fn pdf_right_to_left() -> bool {
+    crate::CONFIG
+        .lock()
+        .map(|config| config.pdf_right_to_left)
+        .unwrap_or(false)
+}
+
 /// Whether a walk from the document a pin is showing to the document it is about to show is a
 /// navigation of the browser standing in the band rather than a browser taken down and another
 /// begun — which is the whole of what makes a step of a walk read as one document replacing another
@@ -1147,13 +1178,30 @@ pub(crate) fn a_walk_between_documents_keeps_the_viewer(showing: &Path, coming: 
     chromium_draws(showing) && chromium_draws(coming)
 }
 
-/// Whether this file is one a pin hands to Chromium's viewer: a page, and `PDF → Pin Mode → Full
-/// Mode` on (see `pdf_full_mode`).
+/// Whether this file is one a pin hands to Chromium's viewer: a page, `PDF → Pin Mode → Full Mode`
+/// on, and `PDF → Two Page` off (see `pdf_full_mode` and `pdf_two_page`).
+///
+/// **A two-page document is not one of these even with `Full Mode` on.** A browser window holds one
+/// page at a time and a spread is two, drawn by this app, so a pin whose document is being read as a
+/// spread keeps this app's own drawing in its band — which is the whole of what the row is for: the
+/// reader gets the spread in the pin as well as on the hover, and no viewer is asked for behind it.
 ///
 /// Read where a walk asks whether its browser is kept and where a pinned document's frame is worked
 /// out, and nowhere else.
 pub(crate) fn chromium_draws(path: &Path) -> bool {
-    pdf_full_mode() && crate::readers::pdf_preview::is_pdf_file(path)
+    a_document_is_chromiums() && crate::readers::pdf_preview::is_pdf_file(path)
+}
+
+/// Whether a document's band is a browser's: `PDF -> Pin Mode -> Full Mode` on and `PDF -> Two Page`
+/// off — the row question `chromium_draws` asks of a file, asked of a band that is already known to
+/// hold a document.
+///
+/// The band asks it without a path because a band's answer is the rows': a page whose row says the
+/// document is Chromium's holds no frame of this app's to draw, and a page whose row says two pages
+/// is a spread this app draws and the band holds its pixels (see `paint::the_document_holds_the_band`
+/// and `pin_taskbar_mirror`).
+pub(crate) fn a_document_is_chromiums() -> bool {
+    pdf_full_mode() && !pdf_two_page()
 }
 
 /// Whether a placement is owed for this pin's band rather than one already made — the one question the

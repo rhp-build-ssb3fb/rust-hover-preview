@@ -14,6 +14,12 @@ jobs:
       - name: Build release
         run: cargo build --release 2>&1 | Tee-Object build.log
         shell: pwsh
+      # What a PDF hover costs, measured through the loader a hover goes through, and the page
+      # that loader drew, written out as a picture: `pdf_instant` prints the first ask of a file
+      # beside the next one and leaves the frame behind for the upload below.
+      - name: Measure the PDF hover and draw its page
+        run: cargo test --release pdf_hover -- --nocapture 2>&1 | Tee-Object hover.log
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -21,6 +27,8 @@ jobs:
           path: |
             target/release/*.exe
             build.log
+            hover.log
+            target/preview-shots/*.png
       - name: Publish release
         shell: pwsh
         env:
@@ -28,9 +36,14 @@ jobs:
         run: |
           Copy-Item target/release/rust-hover-preview.exe rust-hover-preview-other-managers.exe -ErrorAction SilentlyContinue
           Get-ChildItem target/release/*.exe | ForEach-Object { $_.Name }
-          gh release create "build-$env:GITHUB_RUN_NUMBER" (Get-ChildItem target/release/*.exe | ForEach-Object { $_.FullName }) --title "build $env:GITHUB_RUN_NUMBER" --notes "untested build with other file manager support"
+          $assets = @(Get-ChildItem target/release/*.exe | ForEach-Object { $_.FullName })
+          if (Test-Path target/preview-shots) {
+            $assets += @(Get-ChildItem target/preview-shots/*.png | ForEach-Object { $_.FullName })
+          }
+          gh release create "build-$env:GITHUB_RUN_NUMBER" $assets --title "build $env:GITHUB_RUN_NUMBER" --notes "PDF hover: the page is held after the first draw (v0.6.5)"
 # rebuild trigger 2026-12-04: ship other-manager debug logging
 # rebuild trigger 2026-12-04 b: preview shortcut over an other manager
 # rebuild trigger 2026-12-04 c: preview shortcut over an other manager (fix)
 # rebuild trigger 2026-12-04 d: adapter classes
 # rebuild trigger 2026-12-04 e: user-listed manager exes
+# rebuild trigger 2026-12-08: PDF hover measured and captured

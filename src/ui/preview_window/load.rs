@@ -1311,4 +1311,41 @@ mod pdf_hover_tests {
         );
     }
 
+    /// **A page turn is a render of the document already open, not a second parse of the file.**
+    ///
+    /// The parse is the whole of what a hover of a PDF costs, so a reader turning to the next
+    /// spread must not pay it again: the document the first draw opened is the one the turn draws
+    /// from. Proved by counting the opens rather than by timing, because a tiny document's parse is
+    /// not slower than its render, and what is being promised is that the file is not read again.
+    #[test]
+    fn a_page_turn_does_not_open_the_document_again() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
+
+        let folder = std::env::temp_dir().join("rust-hover-preview-pdf-turn");
+        std::fs::create_dir_all(&folder).expect("a folder to write the document into");
+        let path = folder.join("turn.pdf");
+        std::fs::write(&path, two_page_pdf()).expect("a document");
+
+        let cold = std::time::Instant::now();
+        crate::readers::pdf_preview::render_spread(&path, 0, 900, 1200, false)
+            .expect("the spread a first look draws");
+        let cold = cold.elapsed();
+        let opened = crate::readers::pdf_preview::opens_of(&path);
+        assert!(
+            crate::readers::pdf_preview::is_holding(&path),
+            "the document is held after the first draw"
+        );
+
+        let turn = std::time::Instant::now();
+        crate::readers::pdf_preview::render_spread(&path, 1, 900, 1200, false)
+            .expect("the spread a turn draws");
+        let turn = turn.elapsed();
+        assert_eq!(
+            crate::readers::pdf_preview::opens_of(&path),
+            opened,
+            "the page turn did not open the document again"
+        );
+        println!("PDF page turn: first spread {cold:?}, next spread {turn:?}");
+    }
+
 }

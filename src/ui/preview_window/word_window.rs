@@ -26,9 +26,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
     BeginPaint, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EndPaint,
     GetClientRect, GetMessageW, InvalidateRect, LoadCursorW, PostQuitMessage, RegisterClassExW,
     SetForegroundWindow, ShowWindow, TranslateMessage, UpdateWindow, WINDOW_EX_STYLE, WINDOW_STYLE,
-    WNDCLASSEXW, WNDCLASS_STYLES, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE, IDC_ARROW, MSG,
-    PAINTSTRUCT, SW_SHOW, SW_SHOWNOACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND,
-    WM_KEYDOWN, WM_PAINT, WM_PRINT, WM_PRINTCLIENT,
+    WNDCLASSEXW, WNDCLASS_STYLES, WS_CAPTION, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_MAXIMIZEBOX,
+    WS_MINIMIZEBOX, WS_OVERLAPPED, WS_SYSMENU, WS_THICKFRAME, WS_VISIBLE, IDC_ARROW, MSG,
+    PAINTSTRUCT, SW_SHOW, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_PAINT,
+    WM_PRINT, WM_PRINTCLIENT,
 };
 
 const CLASS_NAME: windows::core::PCWSTR = w!("RHP_WORD_EDITOR");
@@ -62,7 +63,22 @@ fn run(path: &Path) {
     };
     EDITOR.with(|held| *held.borrow_mut() = Some(editor));
 
-    let Some(hwnd) = create_window(160, 140, 780, 600, WS_OVERLAPPEDWINDOW | WS_VISIBLE) else {
+    let Some(hwnd) = create_window(
+        160,
+        140,
+        780,
+        600,
+        // The frame the settings window is made in, because it is the frame this app's windows wear.
+        WS_OVERLAPPED
+            | WS_CAPTION
+            | WS_SYSMENU
+            | WS_THICKFRAME
+            | WS_MINIMIZEBOX
+            | WS_MAXIMIZEBOX
+            | WS_CLIPCHILDREN
+            | WS_CLIPSIBLINGS
+            | WS_VISIBLE,
+    ) else {
         EDITOR.with(|held| *held.borrow_mut() = None);
         return;
     };
@@ -219,6 +235,7 @@ mod docx_editor_window_tests {
     use super::super::surfaces::print_window_pixels;
     use super::*;
     use std::io::Write;
+    use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, WS_POPUP};
 
     fn a_document_of(body: &str) -> std::path::PathBuf {
         let folder = std::env::temp_dir().join("rust-hover-preview-word-window");

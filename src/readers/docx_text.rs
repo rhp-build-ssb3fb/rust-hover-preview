@@ -346,10 +346,12 @@ mod tests {
 
     /// A document holding the body given, written the way a `.docx` is written: a package of parts,
     /// of which this module reads and writes one.
-    fn a_document_of(body: &str) -> (std::path::PathBuf, std::path::PathBuf) {
+    fn a_document_of(name: &str, body: &str) -> (std::path::PathBuf, std::path::PathBuf) {
         let folder = std::env::temp_dir().join("rust-hover-preview-docx");
         std::fs::create_dir_all(&folder).expect("a folder to write the document into");
-        let path = folder.join("document.docx");
+        // A package of its own to every test: the tests of one binary run at the same time, and two
+        // of them writing one file would have one reading the other's half-written package.
+        let path = folder.join(name);
 
         let xml = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n\
@@ -384,7 +386,7 @@ mod tests {
     /// run, which way the paragraph reads and where it sits.
     #[test]
     fn a_document_is_read_out_of_its_package() {
-        let (path, _folder) = a_document_of(&body_of_two_paragraphs());
+        let (path, _folder) = a_document_of("read.docx", &body_of_two_paragraphs());
 
         let document = read(&path).expect("the document");
 
@@ -408,7 +410,7 @@ mod tests {
     /// they were written in came through, and every other part of the package is still there.
     #[test]
     fn an_edit_is_saved_into_the_package_and_reads_back() {
-        let (path, _folder) = a_document_of(&body_of_two_paragraphs());
+        let (path, _folder) = a_document_of("edit.docx", &body_of_two_paragraphs());
 
         let mut document = read(&path).expect("the document");
 
@@ -462,6 +464,7 @@ mod tests {
     #[test]
     fn a_body_holding_a_table_is_refused() {
         let (path, _folder) = a_document_of(
+            "table.docx",
             "<w:p><w:r><w:t>Before the table</w:t></w:r></w:p>\
              <w:tbl><w:tr><w:tc><w:p><w:r><w:t>In the table</w:t></w:r></w:p></w:tc></w:tr></w:tbl>",
         );

@@ -123,6 +123,21 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
             }
         }
 
+        // **A document's marks are drawn over the page it composed**, and only on a hover: a pinned
+        // window carries its own band and its own chrome, and the two marks are a hover's way of
+        // reaching the two settings without a trip to the tray (see `hover_band`). They are drawn
+        // into the composed frame rather than into a window of their own, so the press that reaches
+        // them reaches the page's window — the one the pointer is already in.
+        if media.media_type == MediaType::Pdf && !pinned() {
+            super::hover_band::draw(
+                out,
+                width as i32,
+                height as i32,
+                crate::engines::pdf_viewer::pdf_two_page(),
+                crate::engines::pdf_viewer::pdf_right_to_left(),
+            );
+        }
+
         Some((width, height))
     })() else {
         return;
@@ -2064,4 +2079,4 @@ unsafe fn show_at_the_wait(hwnd: HWND, pl: &PendingLoad, media: MediaData) {
         SWP_NOACTIVATE | SWP_SHOWWINDOW,
     );
     let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
-    }
+        }

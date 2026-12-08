@@ -359,6 +359,13 @@ pub(crate) enum PinSide {
 /// One door, whichever side of the app the gesture came from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum PinCommand {
+    /// The document the pin is showing, opened in the app's own editor: the text of it typed into
+    /// and saved back into the package it came from, with Word never started (see `word_window`).
+    ///
+    /// `F2` asks for it, which is the key a hand that renames a file in Explorer already knows. Only
+    /// a Word document this app can carry faithfully answers it; anything else is asked for and
+    /// ignored, and the pin is left exactly as it was.
+    EditDocument,
     /// The file before the one pinned, in the order the folder it was taken up in is showing
     /// them. It goes through the loop like the rest, because the file it names is a walk of
     /// the folder and the loop is what owns the configuration the walk is read under (see
@@ -4296,4 +4303,4 @@ pub(super) fn ensure_pinned_sibling_box(content: ScreenRegion) {
         (content.2 - content.0).max(1),
         (content.3 - content.1).max(1),
     );
-    }
+}

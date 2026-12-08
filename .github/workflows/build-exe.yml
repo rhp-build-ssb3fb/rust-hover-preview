@@ -127,3 +127,4 @@ jobs:
 # rebuild trigger 2026-12-08 s: the capture test owns the configuration while it draws
 # rebuild trigger 2026-12-08 t: the release carries a portable zip
 # rebuild trigger 2026-12-08 u: a document the editor would damage is refused
+# rebuild trigger 2026-12-08 v: a page turn does not open the document again

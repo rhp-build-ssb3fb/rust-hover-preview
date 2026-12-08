@@ -130,3 +130,4 @@ jobs:
 # rebuild trigger 2026-12-08 v: a page turn does not open the document again
 # rebuild trigger 2026-12-08 w: a wheel over a hover turns the page of its document
 # rebuild trigger 2026-12-08 x: the wheel's page is proved in a window the app drew
+# rebuild trigger 2026-12-08 y: a document holds the pointer through its own box

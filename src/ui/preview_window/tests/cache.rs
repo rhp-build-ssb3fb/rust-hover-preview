@@ -17,6 +17,8 @@ fn a_cache_key_for(name: &str) -> ImageCacheKey {
         width: 1,
         height: 1,
     }
+    page: 0,
+    spread: false,
 }
 
 /// A cache holding one frame per name, each `bytes` long, stored in that order so that

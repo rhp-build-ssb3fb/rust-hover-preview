@@ -105,6 +105,13 @@ pub(super) fn pinned_key_command(vk: i32) -> Option<PinCommand> {
         return Some(PinCommand::FindNext);
     }
 
+    // `F2` opens the document in the pin in the app's own editor, for a Word document this app can
+    // carry faithfully. It is the key a hand that renames a file already knows, and it is the only
+    // way into the editor that does not start Word (see `PinCommand::EditDocument`).
+    if vk == VK_F2.0 as i32 {
+        return Some(PinCommand::EditDocument);
+    }
+
     if vk == VK_ESCAPE.0 as i32 {
         return Some(PinCommand::Close);
     }

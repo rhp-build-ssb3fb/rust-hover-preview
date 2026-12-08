@@ -85,3 +85,4 @@ jobs:
 # rebuild trigger 2026-12-08 h: the cache key's fields are inside the key
 # rebuild trigger 2026-12-08 i: ink is counted as anything darker than paper
 # rebuild trigger 2026-12-08 j: the editor window wears this app's frame, and a build error prints itself
+# rebuild trigger 2026-12-08 k: painting is Gdi's, HDC included

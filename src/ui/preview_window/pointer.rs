@@ -528,6 +528,20 @@ pub fn preview_pointer_hold(x: i32, y: i32) -> bool {
         return true;
     }
 
+    // **A document is held through the box it is drawn in.** A page of a document is the one picture a
+    // hand has business reaching: the wheel that turns its page is over the window the page is in, and
+    // a pointer arriving on it is the arrival that turns a page rather than the leaving that takes the
+    // preview down (see `hover_page`). Nothing else is held this way — a picture placed beside the hand
+    // is one a hand sweeping past must not stick to — so the rule is asked of the kind on screen as well
+    // as of the box, and a document that is not on screen answers nothing. The box is the one published
+    // for the hook to read a notch against, so a hold taken on it is a tick old at worst.
+    if !pinned()
+        && crate::app::seam::a_document_is_on_screen()
+        && preview_screen_rect().is_some_and(|rect| box_holds(x, y, rect))
+    {
+        return true;
+    }
+
     WAITING_PREVIEW_HOLDING.load(Ordering::Acquire)
         && pointer_item_box().is_some_and(|item| box_holds(x, y, item))
 }

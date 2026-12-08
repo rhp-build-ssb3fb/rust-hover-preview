@@ -856,6 +856,14 @@ pub(super) fn load_video_thumbnail(
 
 #[cfg(test)]
 mod pdf_hover_tests {
+    /// One of these tests at a time.
+    ///
+    /// The capture test turns `PDF -> Two Page` on in the process's own configuration to draw a
+    /// spread, and the hover measured beside it was measured with that row on: a page of 706 by
+    /// 1000 was answered with a frame of 1400 by 991, which is a spread and not the page that was
+    /// drawn (see `pdf_hover_is_a_lookup_after_the_first_draw`). The configuration is one value for
+    /// the whole process, so a test that changes it owns the process while it does.
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
     use super::super::paint::{compose_media_into_band, BandTarget};
     use super::super::surfaces::print_window_pixels;
     use super::*;
@@ -925,6 +933,7 @@ mod pdf_hover_tests {
     /// time — which is the whole of the change, said in numbers rather than by inspection.
     #[test]
     fn pdf_hover_is_a_lookup_after_the_first_draw() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
         pdf_preview::initialize_apartment();
 
         let folder = std::env::temp_dir().join("rust-hover-preview-pdf-instant");
@@ -1065,6 +1074,7 @@ mod pdf_hover_tests {
     /// the feature rather than of a test's own drawing.
     #[test]
     fn pdf_hover_and_a_right_to_left_spread_are_captured_in_windows() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
         use windows::core::w;
         use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
         use windows::Win32::Graphics::Gdi::{BitBlt, HDC, SRCCOPY};
@@ -1301,4 +1311,4 @@ mod pdf_hover_tests {
         );
     }
 
-        }
+}

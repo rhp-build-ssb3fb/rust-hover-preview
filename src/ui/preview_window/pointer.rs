@@ -535,9 +535,12 @@ pub fn preview_pointer_hold(x: i32, y: i32) -> bool {
     // is one a hand sweeping past must not stick to — so the rule is asked of the kind on screen as well
     // as of the box, and a document that is not on screen answers nothing. The box is the one published
     // for the hook to read a notch against, so a hold taken on it is a tick old at worst.
+    // The box is the one *published* for the hook, not the one this side would walk the desktop for:
+    // the hook reads what was published, so the rule has to be asked of the same box or it would hold
+    // a point the hook had already let go of (see `crate::app::seam::preview_screen_rect`).
     if !pinned()
         && crate::app::seam::a_document_is_on_screen()
-        && preview_screen_rect().is_some_and(|rect| box_holds(x, y, rect))
+        && crate::app::seam::preview_screen_rect().is_some_and(|rect| box_holds(x, y, rect))
     {
         return true;
     }

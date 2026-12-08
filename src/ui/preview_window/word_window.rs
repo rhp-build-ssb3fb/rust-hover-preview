@@ -38,6 +38,13 @@ const CLASS_NAME: windows::core::PCWSTR = w!("RHP_WORD_EDITOR");
 /// Whether a document is open, so a second ask is answered rather than starting a second editor.
 static OPEN: AtomicBool = AtomicBool::new(false);
 
+/// The window the last `open` made, for a test that has to look at it.
+///
+/// Nothing in the app reads this: the app's own road to the window it opened is the thread that
+/// made it, and a test has no such thread to ask.
+#[cfg(test)]
+static LAST_WINDOW: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
 thread_local! {
     /// The document this thread's window is editing. It lives with the window's own thread, which is
     /// the thread the window procedure is called on.
@@ -56,6 +63,21 @@ pub(crate) fn open(path: &Path) {
         run(&path);
         OPEN.store(false, Ordering::SeqCst);
     });
+}
+
+/// The window a test can look at while a document is open, which is the window the thread above
+/// made. Nothing is answered while no document is open.
+#[cfg(test)]
+pub(super) fn the_window_open_for_a_test() -> Option<HWND> {
+    let raw = LAST_WINDOW.load(Ordering::SeqCst);
+    (raw != 0).then(|| HWND(raw as *mut core::ffi::c_void))
+}
+
+/// Whether a document is open, which is the same answer a second ask is given and the question a
+/// test has to wait on before it asks for one of its own.
+#[cfg(test)]
+pub(super) fn an_editor_is_open() -> bool {
+    OPEN.load(Ordering::SeqCst)
 }
 
 fn run(path: &Path) {
@@ -84,6 +106,9 @@ fn run(path: &Path) {
         return;
     };
 
+    #[cfg(test)]
+    LAST_WINDOW.store(hwnd.0 as isize, Ordering::SeqCst);
+
     unsafe {
         let _ = ShowWindow(hwnd, SW_SHOW);
         let _ = SetForegroundWindow(hwnd);
@@ -97,6 +122,8 @@ fn run(path: &Path) {
     }
 
     EDITOR.with(|held| *held.borrow_mut() = None);
+    #[cfg(test)]
+    LAST_WINDOW.store(0, Ordering::SeqCst);
 }
 
 fn create_window(x: i32, y: i32, width: i32, height: i32, style: WINDOW_STYLE) -> Option<HWND> {
@@ -186,7 +213,16 @@ unsafe extern "system" fn editor_proc(
             // A typed character. Control characters arrive here too, and the ones that mean
             // something are handled as keys below rather than inserted into the document.
             if let Some(character) = char::from_u32(wparam.0 as u32) {
-                if !character.is_control() {
+                if character == '\u{13}' {
+                    // `Ctrl`+`S` arrives here as well as at the key-down above: the chord is a
+                    // character Windows translates it into, and a document already written is not
+                    // written a second time (see the key-down arm's own answer).
+                    edit(hwnd, |editor| {
+                        if editor.dirty() {
+                            let _ = editor.save();
+                        }
+                    });
+                } else if !character.is_control() {
                     edit(hwnd, |editor| editor.type_character(character));
                 }
             }

@@ -54,3 +54,4 @@ jobs:
 # rebuild trigger 2026-12-08: PDF hover measured and captured
 # rebuild trigger 2026-12-08 b: two pages at a time, drawn and captured
 # rebuild trigger 2026-12-08 c: the spread lines compile
+# rebuild trigger 2026-12-08 d: the tray rows name their ids

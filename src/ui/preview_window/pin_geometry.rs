@@ -726,6 +726,16 @@ pub(super) unsafe fn pin_command_request(
         }
 
         step = match command {
+            // A Word document opened in the app's own editor. The pin stays where it is: the editor
+            // is a window of its own, and the file it edits is the one the pin is showing.
+            PinCommand::EditDocument => {
+                if let Some(path) = super::requests::pinned_path() {
+                    if crate::readers::docx_text::is_docx(&path) {
+                        super::word_window::open(&path);
+                    }
+                }
+                None
+            }
             PinCommand::Close => {
                 *request = Some(end_pin_state(Reason::Closed));
                 None

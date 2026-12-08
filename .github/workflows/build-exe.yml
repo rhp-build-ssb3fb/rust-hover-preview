@@ -53,3 +53,4 @@ jobs:
 # rebuild trigger 2026-12-04 e: user-listed manager exes
 # rebuild trigger 2026-12-08: PDF hover measured and captured
 # rebuild trigger 2026-12-08 b: two pages at a time, drawn and captured
+# rebuild trigger 2026-12-08 c: the spread lines compile

@@ -391,7 +391,7 @@ pub fn render_book_page(
 }
 
 /// The gap left between the two pages of a spread, in the pixels of the frame the spread is
-drawn into.
+/// drawn into.
 const SPREAD_GUTTER: u32 = 12;
 
 /// How many pages a document holds, asked of the engine that reads it.
@@ -412,16 +412,16 @@ pub fn page_count(path: &Path) -> Option<u32> {
 /// Two facing pages of a document, drawn into one frame the way a book is held open.
 ///
 /// `first_page` is the page on the *left* of the spread in left-to-right order and on the *right*
-in right-to-left order — which is to say it is the page the reader comes to first, and where it is
-put is what `right_to_left` decides. The page that follows it is drawn facing it, and a document
-whose pages run out on `first_page` — the last page of an odd-count document — is drawn alone on
-the side its own order starts from, which is the right-hand side of a book in Arabic and the left
-of one in English.
+/// in right-to-left order — which is to say it is the page the reader comes to first, and where it is
+/// put is what `right_to_left` decides. The page that follows it is drawn facing it, and a document
+/// whose pages run out on `first_page` — the last page of an odd-count document — is drawn alone on
+/// the side its own order starts from, which is the right-hand side of a book in Arabic and the left
+/// of one in English.
 ///
 /// What comes back is BGRA at the size of the box it was asked for, with the two pages fitted into
-their halves of it rather than stretched: each page keeps its own shape, the gutter between them
-is [`SPREAD_GUTTER`], and the space above and below a page that is shorter than the box is the
-backdrop the preview composites over.
+/// their halves of it rather than stretched: each page keeps its own shape, the gutter between them
+/// is [`SPREAD_GUTTER`], and the space above and below a page that is shorter than the box is the
+/// backdrop the preview composites over.
 pub fn render_spread(
     path: &Path,
     first_page: u32,

@@ -3632,7 +3632,7 @@ pub(super) fn the_documents_area(
 /// page a hover of the same file is, drawn in the band by this app.
 pub(super) fn the_bands_pdf_viewer_is_owed() -> bool {
     pinned_content().is_some()
-        && crate::engines::pdf_viewer::pdf_full_mode()
+        && crate::engines::pdf_viewer::a_document_is_chromiums()
         && CURRENT_MEDIA
             .lock()
             .ok()
@@ -3720,7 +3720,7 @@ pub(super) fn the_pins_document_is_not_where_it_belongs() -> bool {
     crate::engines::pdf_viewer::a_placement_is_owed(
         owner.0 as isize,
         area,
-        crate::engines::pdf_viewer::pdf_full_mode(),
+        crate::engines::pdf_viewer::a_document_is_chromiums(),
     )
 }
 
@@ -4296,4 +4296,4 @@ pub(super) fn ensure_pinned_sibling_box(content: ScreenRegion) {
         (content.2 - content.0).max(1),
         (content.3 - content.1).max(1),
     );
-}
+    }

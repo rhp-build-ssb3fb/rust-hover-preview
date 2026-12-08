@@ -175,6 +175,7 @@ mod video_playback;
 mod video_probe;
 mod video_retire;
 mod window_proc;
+mod word_editor;
 
 use crate::app::engine_processes;
 use crate::config::config::{

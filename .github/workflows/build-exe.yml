@@ -40,7 +40,12 @@ jobs:
           if (Test-Path target/preview-shots) {
             $assets += @(Get-ChildItem target/preview-shots/*.png | ForEach-Object { $_.FullName })
           }
-          gh release create "build-$env:GITHUB_RUN_NUMBER" $assets --title "build $env:GITHUB_RUN_NUMBER" --notes "PDF hover: the page is held after the first draw (v0.6.5)"
+          $notes = "PDF hover: the page is held after the first draw (v0.6.5)"
+          if (Test-Path hover.log) {
+            $measured = Select-String -Path hover.log -Pattern "PDF hover" | ForEach-Object { $_.Line.Trim() }
+            if ($measured) { $notes = ($measured -join [Environment]::NewLine) }
+          }
+          gh release create "build-$env:GITHUB_RUN_NUMBER" $assets --title "build $env:GITHUB_RUN_NUMBER" --notes $notes
 # rebuild trigger 2026-12-04: ship other-manager debug logging
 # rebuild trigger 2026-12-04 b: preview shortcut over an other manager
 # rebuild trigger 2026-12-04 c: preview shortcut over an other manager (fix)

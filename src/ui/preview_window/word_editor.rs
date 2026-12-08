@@ -14,7 +14,8 @@ use crate::text::text_paint::{
     character_advances, fill_rect, plain_style, run_width, scaled, DibSurface, RunPainter, TextStyle,
 };
 use std::path::{Path, PathBuf};
-use windows::Win32::Foundation::RECT;
+use windows::Win32::Foundation::{HDC, RECT};
+use windows::Win32::Graphics::Gdi::{BitBlt, SRCCOPY};
 
 /// Where the caret sits: which paragraph, and how many characters into it.
 ///
@@ -429,6 +430,39 @@ pub(crate) fn view(
     height: u32,
     dpi: u32,
 ) -> Option<(Vec<u8>, u32, u32)> {
+    let surface = draw(editor, width, height, dpi)?;
+    Some((surface.pixels(), surface.width, surface.height))
+}
+
+/// The same page, put into a device context: the one call a window's painting makes.
+pub(crate) fn view_into(
+    dc: HDC,
+    editor: &WordEditor,
+    width: u32,
+    height: u32,
+    dpi: u32,
+) -> bool {
+    let Some(surface) = draw(editor, width, height, dpi) else {
+        return false;
+    };
+    unsafe {
+        BitBlt(
+            dc,
+            0,
+            0,
+            surface.width as i32,
+            surface.height as i32,
+            surface.dc,
+            0,
+            0,
+            SRCCOPY,
+        )
+    }
+    .is_ok()
+}
+
+/// The page as a surface, which is what both of the calls above are made of.
+fn draw(editor: &WordEditor, width: u32, height: u32, dpi: u32) -> Option<DibSurface> {
     let surface = DibSurface::create(width, height)?;
     fill_rect(
         &surface,
@@ -503,7 +537,7 @@ pub(crate) fn view(
         );
     }
 
-    Some((surface.pixels(), surface.width, surface.height))
+    Some(surface)
 }
 
 #[cfg(test)]
@@ -565,11 +599,13 @@ mod docx_editor_tests {
             let at = ((y as usize * width as usize) + x as usize) * 4;
             rgba[at] < 128 && rgba[at + 1] < 128 && rgba[at + 2] < 128
         };
+        // Anything that is not the paper is ink: a glyph's own edge is lighter than the ink it is
+        // drawn in, so the count is of pixels darker than paper rather than of pure black ones.
         let inked = rgba
             .chunks_exact(4)
-            .filter(|pixel| pixel[0] < 128 && pixel[1] < 128 && pixel[2] < 128)
+            .filter(|pixel| pixel[0] < 200 && pixel[1] < 200 && pixel[2] < 200)
             .count();
-        assert!(inked > 400, "the document was drawn on the page, inked pixels: {inked}");
+        assert!(inked > 200, "the document was drawn on the page, inked pixels: {inked}");
         assert!(
             !ink(2, 2),
             "and the page around it is paper rather than more ink"

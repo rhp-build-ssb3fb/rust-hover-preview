@@ -974,4 +974,277 @@ mod pdf_hover_tests {
 
         println!("PDF hover, the frame the second ask drew: {}", shot.display());
     }
+    /// A document of several pages, written the way the format is written: a cross-reference table of
+    /// the byte offset each object begins at, and a trailer naming the catalogue. Every page carries
+    /// its own number and a rule of its own colour, so a picture of two of them side by side says
+    /// which page is on which side.
+    fn multi_page_pdf(pages: usize) -> Vec<u8> {
+        fn page_content(number: usize) -> String {
+            let red = ((number * 37) % 190) as f32 / 190.0;
+            let green = ((number * 73) % 190) as f32 / 190.0;
+            let blue = ((number * 111) % 190) as f32 / 190.0;
+            format!(
+                "0 0 0 RG 3 w 40 40 515 762 re S \
+                 {red:.3} {green:.3} {blue:.3} rg 60 640 475 70 re f \
+                 BT /F1 56 Tf 0 0 0 rg 60 400 Td (Page {number}) Tj ET"
+            )
+        }
+
+        let font_number = 3 + 2 * pages;
+        let kids: String = (0..pages).map(|index| format!("{} 0 R ", 3 + 2 * index)).collect();
+
+        let mut objects: Vec<String> = Vec::new();
+        objects.push("<< /Type /Catalog /Pages 2 0 R >>".to_string());
+        objects.push(format!(
+            "<< /Type /Pages /Kids [{kids}] /Count {pages} >>"
+        ));
+        for index in 0..pages {
+            objects.push(format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 \
+                 {font_number} 0 R >> >> /Contents {} 0 R >>",
+                4 + 2 * index
+            ));
+            let content = page_content(index + 1);
+            objects.push(format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len() + 1
+            ));
+        }
+        objects.push("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_string());
+
+        let mut document: Vec<u8> = Vec::new();
+        document.extend_from_slice(b"%PDF-1.4\n");
+
+        let mut offsets: Vec<usize> = Vec::with_capacity(objects.len());
+        for (index, body) in objects.iter().enumerate() {
+            offsets.push(document.len());
+            document.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", index + 1).as_bytes());
+        }
+
+        let xref_at = document.len();
+        document.extend_from_slice(format!("xref\n0 {}\n", objects.len() + 1).as_bytes());
+        document.extend_from_slice(b"0000000000 65535 f \n");
+        for offset in &offsets {
+            document.extend_from_slice(format!("{offset:010} 00000 n \n").as_bytes());
+        }
+        document.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref_at}\n%%EOF\n",
+                objects.len() + 1
+            )
+            .as_bytes(),
+        );
+
+        document
+    }
+
+    /// A frame of BGRA pixels as the RGBA a PNG holds.
+    fn rgba_of_pixels(pixels: &[u8]) -> Vec<u8> {
+        let mut rgba = Vec::with_capacity(pixels.len());
+        for pixel in pixels.chunks_exact(4) {
+            rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+        }
+        rgba
+    }
+
+    /// The app's drawing in a real window, captured with the call the app captures a window with.
+    ///
+    /// The window is made off the screen and never shown to a hand: what `PrintWindow` reads back is
+    /// the frame the app composed into it, which is the picture a hover of the document is. Two of
+    /// them are captured — the single page a hover shows, and the same document as a two-page spread
+    /// read right to left, which is what the pin's band shows with the row on — so the pictures are of
+    /// the feature rather than of a test's own drawing.
+    #[test]
+    fn pdf_hover_and_a_right_to_left_spread_are_captured_in_windows() {
+        use windows::core::w;
+        use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+        use windows::Win32::Graphics::Gdi::{BitBlt, HDC, SRCCOPY};
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, ShowWindow,
+            SW_SHOWNOACTIVATE, WM_ERASEBKGND, WM_PRINT, WM_PRINTCLIENT, WNDCLASSEXW,
+            WINDOW_EX_STYLE, WS_POPUP,
+        };
+
+        // The frame the window is painted with: the surface the app's own composition wrote into,
+        // and its size. The window procedure is called on this thread, so the surface is this
+        // thread's too.
+        thread_local! {
+            static THE_FRAME: std::cell::RefCell<Option<(HDC, i32, i32)>> =
+                std::cell::RefCell::new(None);
+        }
+
+        unsafe extern "system" fn paint_the_frame(
+            hwnd: HWND,
+            message: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> LRESULT {
+            if message == WM_PRINT || message == WM_PRINTCLIENT {
+                let target = HDC(lparam.0 as *mut core::ffi::c_void);
+                THE_FRAME.with(|held| {
+                    if let Some((source, width, height)) = *held.borrow() {
+                        let _ = BitBlt(target, 0, 0, width, height, source, 0, 0, SRCCOPY);
+                    }
+                });
+                return LRESULT(0);
+            }
+
+            if message == WM_ERASEBKGND {
+                return LRESULT(1);
+            }
+
+            DefWindowProcW(hwnd, message, wparam, lparam)
+        }
+
+        /// The class the capture window is made from, registered once for the run.
+        fn register_the_capture_class() {
+            static REGISTERED: std::sync::Once = std::sync::Once::new();
+            REGISTERED.call_once(|| unsafe {
+                let hinstance = GetModuleHandleW(None).expect("the module's own handle");
+                let class = WNDCLASSEXW {
+                    cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+                    lpfnWndProc: Some(paint_the_frame),
+                    hInstance: hinstance.into(),
+                    lpszClassName: w!("RHP_PDF_CAPTURE"),
+                    ..Default::default()
+                };
+                RegisterClassExW(&class);
+            });
+        }
+
+        pdf_preview::initialize_apartment();
+
+        let folder = std::env::temp_dir().join("rust-hover-preview-windows");
+        std::fs::create_dir_all(&folder).expect("a folder to write the document into");
+        let path = folder.join("six-pages.pdf");
+        std::fs::write(&path, multi_page_pdf(6)).expect("a document of six pages");
+
+        let shots = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("preview-shots");
+        std::fs::create_dir_all(&shots).expect("a folder to write the pictures into");
+
+        // The frame the app composed, in a window, captured.
+        let capture = |pixels: &[u8], width: u32, height: u32, name: &str| -> Option<(u32, u32)> {
+            let surface = DibSurface::create(width, height)?;
+            unsafe {
+                let out = std::slice::from_raw_parts_mut(
+                    surface.bits(),
+                    (width as usize) * (height as usize) * 4,
+                );
+                compose_media_into_band(
+                    pixels,
+                    width,
+                    height,
+                    (width, height),
+                    TransparentBackground::Black,
+                    true,
+                    BandTarget {
+                        out,
+                        width,
+                        origin_y: 0,
+                        height,
+                        frame: (0, 0, width as i32, height as i32),
+                        exact: (0.0, 0.0, width as f32, height as f32),
+                    },
+                );
+            }
+
+            THE_FRAME.with(|held| {
+                *held.borrow_mut() = Some((surface.dc, width as i32, height as i32));
+            });
+
+            register_the_capture_class();
+            let window = unsafe {
+                CreateWindowExW(
+                    WINDOW_EX_STYLE::default(),
+                    w!("RHP_PDF_CAPTURE"),
+                    w!(""),
+                    WS_POPUP,
+                    -4000,
+                    -4000,
+                    width as i32,
+                    height as i32,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            }
+            .ok()?;
+            unsafe {
+                ShowWindow(window, SW_SHOWNOACTIVATE);
+            }
+
+            let captured = print_window_pixels(window);
+
+            unsafe {
+                let _ = DestroyWindow(window);
+            }
+            THE_FRAME.with(|held| *held.borrow_mut() = None);
+
+            let (pixels, captured_width, captured_height) = captured?;
+            image::save_buffer(
+                shots.join(name),
+                &rgba_of_pixels(&pixels),
+                captured_width,
+                captured_height,
+                image::ExtendedColorType::Rgba8,
+            )
+            .ok()?;
+
+            Some((captured_width, captured_height))
+        };
+
+        let hover = load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
+            .expect("the page a hover shows");
+        let page = &hover.frames[0];
+        let (width, height) = capture(
+            &page.pixels,
+            page.width,
+            page.height,
+            "pdf-hover-window.png",
+        )
+        .expect("a window of the hover");
+        println!(
+            "PDF hover window: {width} by {height}, {}",
+            shots.join("pdf-hover-window.png").display()
+        );
+
+        // And the same document as a two-page spread read right to left, which is the band a pinned
+        // document shows with `PDF -> Two Page` and `Right to Left` on.
+        if let Ok(mut config) = crate::CONFIG.lock() {
+            config.pdf_two_page = true;
+            config.pdf_right_to_left = true;
+        }
+
+        let spread = load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
+            .expect("the spread a pinned document shows");
+
+        if let Ok(mut config) = crate::CONFIG.lock() {
+            config.pdf_two_page = false;
+            config.pdf_right_to_left = false;
+        }
+
+        let two_pages = &spread.frames[0];
+        assert!(
+            two_pages.width > page.width,
+            "a spread is wider than one page: {} against {}",
+            two_pages.width,
+            page.width
+        );
+        let (width, height) = capture(
+            &two_pages.pixels,
+            two_pages.width,
+            two_pages.height,
+            "pdf-pin-spread-right-to-left.png",
+        )
+        .expect("a window of the spread");
+        println!(
+            "PDF hover spread, right to left: {width} by {height}, {}",
+            shots.join("pdf-pin-spread-right-to-left.png").display()
+        );
+    }
+
 }

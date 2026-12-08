@@ -203,6 +203,85 @@ fn remember_book_page(key: PageDimensionKey, page: Option<BookPage>) {
     }
 }
 
+/// The document this thread last opened, held so that the next page of the same file is a render
+/// rather than a parse.
+///
+/// The parse is the whole of what a hover of a PDF costs (see `render_first_page`), and turning to
+/// the next page of the file already on screen is not a hover of a different file: what a page turn
+/// must not pay is opening the document again. One document is enough, because a reader is looking
+/// at one file at a time, and it is the thread's own rather than a shared static because a WinRT
+/// document is used on the thread that opened it.
+thread_local! {
+    static HELD: std::cell::RefCell<Option<HeldDocument>> = const { std::cell::RefCell::new(None) };
+}
+
+struct HeldDocument {
+    path: PathBuf,
+    modified: Option<SystemTime>,
+    len: u64,
+    document: PdfDocument,
+}
+
+/// How many times this process has opened each document, for the test that proves a page turn is
+/// not one of them. Per file rather than in total, because the tests of one binary run at the same
+/// time and another test's document is not this one's.
+#[cfg(test)]
+pub static OPENS: Lazy<Mutex<std::collections::HashMap<PathBuf, usize>>> =
+    Lazy::new(|| Mutex::new(std::collections::HashMap::new()));
+
+/// How many times this process has opened the document at `path`.
+#[cfg(test)]
+pub fn opens_of(path: &Path) -> usize {
+    OPENS
+        .lock()
+        .map(|held| *held.get(path).unwrap_or(&0))
+        .unwrap_or(0)
+}
+
+/// The file as it was when it was opened: a document saved again is a different document and is
+/// opened again rather than served from what is held.
+fn held_key(path: &Path) -> Option<(PathBuf, Option<SystemTime>, u64)> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((path.to_path_buf(), metadata.modified().ok(), metadata.len()))
+}
+
+/// Whether this thread is holding the document at `path` as it is now.
+#[cfg(test)]
+pub fn is_holding(path: &Path) -> bool {
+    let Some((key_path, modified, len)) = held_key(path) else {
+        return false;
+    };
+    HELD.with(|held| {
+        held.borrow().as_ref().is_some_and(|open| {
+            open.path == key_path && open.modified == modified && open.len == len
+        })
+    })
+}
+
+/// Do `what` to the document at `path`, opening it only where this thread is not already holding
+/// that exact file.
+fn with_the_document<T>(path: &Path, what: impl FnOnce(&PdfDocument) -> Option<T>) -> Option<T> {
+    let (key_path, modified, len) = held_key(path)?;
+    HELD.with(|held| {
+        let mut held = held.borrow_mut();
+        let is_held = held.as_ref().is_some_and(|open| {
+            open.path == key_path && open.modified == modified && open.len == len
+        });
+
+        if !is_held {
+            let document = open_document(path)?;
+            *held = Some(HeldDocument {
+                path: key_path,
+                modified,
+                len,
+                document,
+            });
+        }
+
+        what(&held.as_ref()?.document)
+    })
+}
+
 /// Render page 1 into the largest box that fits `max_width` x `max_height`
 /// without changing the page's aspect ratio, and return BGRA pixels with the
 /// size they were rendered at.
@@ -220,9 +299,10 @@ pub fn render_first_page(
         return None;
     }
 
-    let document = open_document(path)?;
-    remember_opened_dimensions(path, &document);
-    render_opened_first_page(&document, max_width, max_height)
+    with_the_document(path, |document| {
+        remember_opened_dimensions(path, document);
+        render_opened_first_page(document, max_width, max_height)
+    })
 }
 
 /// Page 1 of a document that has already been opened, fitted and drawn.
@@ -403,10 +483,8 @@ pub fn page_count(path: &Path) -> Option<u32> {
         return None;
     }
 
-    let document = open_document(path)?;
-    let count = document.PageCount().ok()?;
-
-    (count > 0).then_some(count)
+    with_the_document(path, |document| document.PageCount().ok())
+        .filter(|count| *count > 0)
 }
 
 /// Two facing pages of a document, drawn into one frame the way a book is held open.
@@ -433,7 +511,19 @@ pub fn render_spread(
         return None;
     }
 
-    let document = open_document(path)?;
+    with_the_document(path, |document| {
+        render_a_spread(document, first_page, max_width, max_height, right_to_left)
+    })
+}
+
+/// The spread itself, drawn from a document that is already open.
+fn render_a_spread(
+    document: &PdfDocument,
+    first_page: u32,
+    max_width: u32,
+    max_height: u32,
+    right_to_left: bool,
+) -> Option<(Vec<u8>, u32, u32)> {
     let count = document.PageCount().ok()?;
     if count == 0 || max_width == 0 || max_height == 0 {
         return None;
@@ -464,13 +554,13 @@ pub fn render_spread(
                 (first, following)
             };
 
-            draw_page_into(&mut canvas, &document, left, half, max_height, 0)?;
-            draw_page_into(&mut canvas, &document, right, half, max_height, right_x)?;
+            draw_page_into(&mut canvas, document, left, half, max_height, 0)?;
+            draw_page_into(&mut canvas, document, right, half, max_height, right_x)?;
         }
         // The page a document ends on is held open on the side its own reading starts from.
         None => {
             let x = if right_to_left { right_x } else { 0 };
-            draw_page_into(&mut canvas, &document, first, half, max_height, x)?;
+            draw_page_into(&mut canvas, document, first, half, max_height, x)?;
         }
     }
 
@@ -631,6 +721,11 @@ fn fit_drawn_page(
 /// `StorageFile.GetFileFromPathAsync` is why this used to be read into memory by
 /// hand.
 fn open_document(path: &Path) -> Option<PdfDocument> {
+    #[cfg(test)]
+    if let Ok(mut held) = OPENS.lock() {
+        *held.entry(path.to_path_buf()).or_insert(0) += 1;
+    }
+
     let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
     wide.push(0);
 

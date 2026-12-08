@@ -20,6 +20,11 @@ jobs:
       - name: Measure the PDF hover and draw its page
         run: cargo test --release pdf_hover -- --nocapture 2>&1 | Tee-Object hover.log
         shell: pwsh
+      # a .docx built in the test, read, edited, written back and read again, so the Word side is
+      # proved on the runner instead of assumed here.
+      - name: Edit a Word document and read it back
+        run: cargo test --release docx -- --nocapture 2>&1 | Tee-Object word.log
+        shell: pwsh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -28,6 +33,7 @@ jobs:
             target/release/*.exe
             build.log
             hover.log
+            word.log
             target/preview-shots/*.png
       - name: Publish release
         shell: pwsh
@@ -55,3 +61,4 @@ jobs:
 # rebuild trigger 2026-12-08 b: two pages at a time, drawn and captured
 # rebuild trigger 2026-12-08 c: the spread lines compile
 # rebuild trigger 2026-12-08 d: the tray rows name their ids
+# rebuild trigger 2026-12-08 e: a Word document read, edited and written back

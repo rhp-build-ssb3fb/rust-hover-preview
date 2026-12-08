@@ -646,6 +646,26 @@ pub(super) unsafe extern "system" fn window_proc(
             }
             LRESULT(1)
         }
+        windows::Win32::UI::WindowsAndMessaging::WM_MOUSEWHEEL => {
+            // **A wheel over a hover turns the page of the document it shows.** The window a hover
+            // is drawn in is `WS_EX_NOACTIVATE`, so a key press is the listing's and never reaches
+            // it: the wheel is the one control a hand has over a hover without pinning it, and
+            // turning the page of a document is what it is asked for (see `hover_page::turn`).
+            //
+            // What follows the turn is the frame built again from the hover it came from — the
+            // window keeps its place, and the page the wheel landed on is what it draws (see the
+            // arm of the refresh below that rebuilds a document from itself). A wheel that turns
+            // nothing — the first page, the last one, a file that is not a document — is answered
+            // with no paint at all.
+            if !pinned() {
+                let delta = ((wparam.0 >> 16) & 0xffff) as u16 as i16;
+                if super::hover_page::turn(delta) {
+                    crate::app::seam::send_preview(crate::app::seam::PreviewMessage::Refresh);
+                }
+                return LRESULT(0);
+            }
+            DefWindowProcW(hwnd, msg, wparam, lparam)
+        }
         WM_LBUTTONDOWN => {
             let (x, y) = message_point(lparam);
             // The point on the screen the press landed at, which is what the card's menu is

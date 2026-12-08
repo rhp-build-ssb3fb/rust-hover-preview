@@ -599,13 +599,14 @@ mod docx_editor_tests {
             let at = ((y as usize * width as usize) + x as usize) * 4;
             rgba[at] < 128 && rgba[at + 1] < 128 && rgba[at + 2] < 128
         };
-        // Anything that is not the paper is ink: a glyph's own edge is lighter than the ink it is
-        // drawn in, so the count is of pixels darker than paper rather than of pure black ones.
-        let inked = rgba
-            .chunks_exact(4)
-            .filter(|pixel| pixel[0] < 200 && pixel[1] < 200 && pixel[2] < 200)
-            .count();
-        assert!(inked > 200, "the document was drawn on the page, inked pixels: {inked}");
+        // Anything that is not the paper is ink, and a page has both: a picture that is all ink or
+        // all paper is a picture of nothing.
+        let (ink, paper) = crate::ui::preview_window::capture_probe::ink_and_paper(&rgba);
+        let total = rgba.len() / 4;
+        assert!(
+            ink > 200 && paper > total / 2,
+            "the document was drawn on the page: {ink} inked pixels of {total}, {paper} of paper"
+        );
         assert!(
             !ink(2, 2),
             "and the page around it is paper rather than more ink"

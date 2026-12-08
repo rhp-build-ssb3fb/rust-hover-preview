@@ -1692,7 +1692,7 @@ pub(super) fn relayout_pinned_media(
         // pixel of no picture at all, so a decode is a whole file read for a frame nothing will paint
         // (see `paint::the_document_holds_the_band` and `a_documents_media`). Off, it is the page this
         // app draws and the arm below is the one that reads it.
-        Some(MediaType::Pdf) if crate::engines::pdf_viewer::pdf_full_mode() => None,
+        Some(MediaType::Pdf) if crate::engines::pdf_viewer::a_document_is_chromiums() => None,
         // A frame this app draws for itself: the media is read and decoded again at the box it
         // is now shown in, which is the same call a hover's own load makes — and the same
         // wait one is, on a thread of its own. The decode used to run here, inline, which
@@ -2709,4 +2709,4 @@ pub(super) fn take_a_cold_pins_answer(
             true
         }
     }
-}
+            }

@@ -233,7 +233,7 @@ unsafe extern "system" fn editor_proc(
 
 #[cfg(test)]
 mod docx_editor_window_tests {
-    use super::super::surfaces::print_window_pixels;
+    use super::super::capture_probe::{ink_and_paper, window_pixels};
     use super::*;
     use std::io::Write;
     use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, WS_POPUP};
@@ -288,8 +288,7 @@ mod docx_editor_window_tests {
             let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
         }
 
-        let (pixels, width, height) =
-            print_window_pixels(window).expect("the window's own pixels");
+        let (pixels, width, height) = window_pixels(window).expect("the window's own pixels");
 
         unsafe {
             let _ = DestroyWindow(window);
@@ -297,13 +296,12 @@ mod docx_editor_window_tests {
         EDITOR.with(|held| *held.borrow_mut() = None);
 
         assert!(width > 0 && height > 0, "the window was captured at a size");
-        let inked = pixels
-            .chunks_exact(4)
-            .filter(|pixel| pixel[0] < 200 && pixel[1] < 200 && pixel[2] < 200)
-            .count();
+        // A capture that painted nothing is all black or all paper, and neither is a document.
+        let (ink, paper) = ink_and_paper(&pixels);
+        let total = pixels.len() / 4;
         assert!(
-            inked > 200,
-            "the document was drawn in the window, inked pixels: {inked}"
+            ink > 200 && paper > total / 2,
+            "the document was drawn in the window: {ink} inked pixels of {total}, {paper} of paper"
         );
 
         let mut rgba = Vec::with_capacity(pixels.len());

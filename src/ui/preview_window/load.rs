@@ -849,6 +849,8 @@ pub(super) fn load_video_thumbnail(
 
 #[cfg(test)]
 mod pdf_hover_tests {
+    use super::super::paint::{compose_media_into_band, BandTarget};
+    use super::super::surfaces::print_window_pixels;
     use super::*;
     use crate::config::config::PreviewScale;
 

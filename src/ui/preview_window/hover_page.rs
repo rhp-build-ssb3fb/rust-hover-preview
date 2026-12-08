@@ -15,6 +15,12 @@ use super::*;
 /// The document on screen, and the page of it the hover is showing.
 static ON_A_PAGE: Lazy<Mutex<Option<(PathBuf, u32)>>> = Lazy::new(|| Mutex::new(None));
 
+/// The page state is one for the whole process, so the tests that move it take turns: two at once
+/// would be one test's wheel turning another test's document. The tests of the window's own capture
+/// take it too, because a page turned through the message procedure is the same kind of reader.
+#[cfg(test)]
+pub(super) static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
 /// The page a preview of `path` is on: its first, unless the file on screen is this one and has
 /// been turned.
 pub(super) fn page_for(path: &Path) -> u32 {
@@ -147,7 +153,8 @@ mod tests {
     }
 
     #[test]
-    fn a_file_on_screen_begins_at_its_first_page_and_keeps_the_page_it_is_turned_to() {
+    fn pdf_hover_keeps_the_page_the_wheel_turned_it_to() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
         pdf_preview::initialize_apartment();
 
         let path = a_document_written_as("keeps.pdf", 4);
@@ -173,7 +180,8 @@ mod tests {
     }
 
     #[test]
-    fn another_file_is_a_document_of_its_own_and_begins_at_its_first_page() {
+    fn pdf_hover_another_file_begins_at_its_first_page() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
         pdf_preview::initialize_apartment();
 
         let first = a_document_written_as("first.pdf", 4);
@@ -188,7 +196,8 @@ mod tests {
     }
 
     #[test]
-    fn a_wheel_over_a_file_that_is_not_a_document_turns_nothing() {
+    fn pdf_hover_a_wheel_over_a_picture_turns_nothing() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
         let folder = std::env::temp_dir().join("rust-hover-preview-hover-page");
         std::fs::create_dir_all(&folder).expect("a folder");
         let path = folder.join("not-a-document.png");

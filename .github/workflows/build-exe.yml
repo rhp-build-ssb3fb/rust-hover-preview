@@ -88,3 +88,4 @@ jobs:
 # rebuild trigger 2026-12-08 k: painting is Gdi's, HDC included
 # rebuild trigger 2026-12-08 l: every docx test writes its own package
 # rebuild trigger 2026-12-08 m: the capture asks the window to paint itself
+# rebuild trigger 2026-12-08 n: one ink count, not two

@@ -210,6 +210,9 @@ fn a_key_reaches_a_pin_by_being_the_one_the_keyboard_is_in() {
         (VK_ESCAPE.0 as i32, Some(PinCommand::Close), "escape"),
         (VK_SPACE.0 as i32, Some(PinCommand::TogglePlayback), "space"),
         (VK_RETURN.0 as i32, Some(PinCommand::PlayRow), "return"),
+        // `F2` is the key that opens a Word document in the app's own editor, and the key a hand
+        // that renames a file in Explorer already knows (see `PinCommand::EditDocument`).
+        (VK_F2.0 as i32, Some(PinCommand::EditDocument), "F2"),
     ] {
         assert_eq!(
             pinned_key_command(vk),
@@ -1879,4 +1882,4 @@ fn a_cold_press_raises_no_second_window_over_one_that_is_up() {
         a_cold_press_raises_a_window(),
         "and the take-up is the next press's once the window has gone"
     );
-}
+    }

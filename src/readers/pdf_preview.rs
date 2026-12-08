@@ -470,6 +470,107 @@ pub fn render_book_page(
     decode_rendered_page(&bytes, render_width, render_height)
 }
 
+/// One page of a document, by its index, drawn into the whole of the box.
+///
+/// The hover of a document shows one page at a time unless `PDF → Two Page` is on, and the page it
+/// shows is the one a wheel turned it to rather than the first page of the file: this is that page
+/// drawn, from the document this thread already has open (see `render_first_page` and
+/// `ui::preview_window::hover_page`).
+pub fn render_page_at(
+    path: &Path,
+    page: u32,
+    max_width: u32,
+    max_height: u32,
+) -> Option<(Vec<u8>, u32, u32)> {
+    if !has_pdf_header(path) {
+        return None;
+    }
+
+    with_the_document(path, |document| {
+        remember_opened_dimensions(path, document);
+
+        let count = document.PageCount().ok()?;
+        if count == 0 || max_width == 0 || max_height == 0 {
+            return None;
+        }
+
+        let index = page.min(count - 1);
+        let mut canvas = image::RgbaImage::from_pixel(
+            max_width,
+            max_height,
+            image::Rgba([255, 255, 255, 255]),
+        );
+        draw_page_into(&mut canvas, document, index, max_width, max_height, 0)?;
+
+        let (width, height) = (canvas.width(), canvas.height());
+        Some((opaque_bgra(canvas.as_raw()), width, height))
+    })
+}
+
+/// The page a wheel lands on: one page, or one spread where a document is read two pages at a
+/// time, kept inside the document it is a page of.
+///
+/// `step` is negative for the page before and positive for the page after, which is the direction
+/// a wheel's turn is read into (see `hover_page::turn`). A spread begins on a page and holds the
+/// one after it, so the last spread of a document begins on the last page an even number of pages
+/// can start on: on a document of five pages that is the fifth page, held open alone on the side
+/// its own order starts from.
+pub fn turned_page(page: u32, step: i32, count: u32, two_page: bool) -> u32 {
+    if count == 0 {
+        return 0;
+    }
+
+    let by = if two_page { 2 } else { 1 };
+    let last = if two_page {
+        ((count - 1) / 2) * 2
+    } else {
+        count - 1
+    };
+    let page = page.min(last);
+
+    if step < 0 {
+        page.saturating_sub(by)
+    } else {
+        (page + by).min(last)
+    }
+}
+
+#[cfg(test)]
+mod page_turn_tests {
+    use super::*;
+
+    #[test]
+    fn a_wheel_turns_one_page_at_a_time_and_stops_at_the_ends() {
+        assert_eq!(turned_page(0, 1, 3, false), 1);
+        assert_eq!(turned_page(1, 1, 3, false), 2);
+        assert_eq!(turned_page(2, 1, 3, false), 2, "the last page is the last");
+        assert_eq!(turned_page(0, -1, 3, false), 0, "the first page is the first");
+        assert_eq!(turned_page(2, -1, 3, false), 1);
+    }
+
+    #[test]
+    fn a_spread_turns_two_pages_and_begins_on_a_page_it_can_hold() {
+        assert_eq!(turned_page(0, 1, 6, true), 2);
+        assert_eq!(turned_page(2, 1, 6, true), 4);
+        assert_eq!(
+            turned_page(4, 1, 6, true),
+            4,
+            "the last spread of six pages begins on the fifth"
+        );
+        // Five pages: the last spread is the fifth page held open alone, so the spread before it
+        // is the one that begins on the third.
+        assert_eq!(turned_page(2, 1, 5, true), 4);
+        assert_eq!(turned_page(4, 1, 5, true), 4);
+        assert_eq!(turned_page(0, -1, 5, true), 0);
+        assert_eq!(turned_page(4, -1, 5, true), 2);
+    }
+
+    #[test]
+    fn a_document_of_no_pages_is_the_first_page() {
+        assert_eq!(turned_page(0, 1, 0, false), 0);
+    }
+}
+
 /// The gap left between the two pages of a spread, in the pixels of the frame the spread is
 /// drawn into.
 const SPREAD_GUTTER: u32 = 12;

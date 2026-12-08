@@ -36,6 +36,20 @@ pub(super) struct ImageCacheKey {
     pub(super) version: FileVersion,
     pub(super) width: u32,
     pub(super) height: u32,
+    /// Which page of a document the frame is, where the frame is a page's: the first page of the
+    /// spread a two-page view is showing, and `0` for a single page and for every kind that has no
+    /// pages at all.
+    ///
+    /// It is here because a document's frame is not only about the file and the box: the same
+    /// document at the same box, turned to the next spread, is different pixels (see
+    /// `readers::pdf_preview::render_spread`).
+    pub(super) page: u32,
+    /// Whether the frame is two pages drawn side by side rather than one.
+    ///
+    /// A spread and a single page are the same file at the same box, so without this the page a
+    /// two-page view drew would be handed back to a reader that has since turned the row off — and
+    /// the other way round.
+    pub(super) spread: bool,
 }
 
 #[derive(Default)]

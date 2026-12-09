@@ -17,6 +17,17 @@ include = [{ path = "target-dir.local.toml", optional = true }]
 # use on a modern desktop, so this is the compatible choice rather than the fastest one.
 # A `RUSTFLAGS` in the environment would replace this list rather than add to it, which is
 # why neither workflow sets one.
+#
+# **And the C runtime is linked in rather than imported.** `+crt-static` is what makes the exe one
+# file a user can put anywhere on a stock Windows 11: without it the exe imports MSVCP140.dll,
+# VCRUNTIME140.dll and VCRUNTIME140_1.dll, which are the VC++ redistributable, and a machine without
+# it says the app cannot start. With it those three are inside the exe and nothing has to be
+# installed (see `tools/exe_imports.py`, which fails the build if any of them comes back).
+#
+# The C engines beside this crate are compiled by `cc`, which reads the same target feature and
+# passes `/MT`, so libwebp, the syntax highlighter's own scan and the archive readers are static
+# too. The hook DLL is a `cdylib` and takes the same flag: a module injected into Explorer that
+# needs the redistributable would be the one part of the app that did.
 [target.x86_64-pc-windows-msvc]
 linker = "rust-lld.exe"
-rustflags = ["-C", "target-cpu=x86-64-v2"]
+rustflags = ["-C", "target-cpu=x86-64-v2", "-C", "target-feature=+crt-static"]

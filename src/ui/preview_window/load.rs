@@ -995,6 +995,64 @@ mod pdf_hover_tests {
 
         println!("PDF hover, the frame the second ask drew: {}", shot.display());
     }
+
+    /// **A hover's page box is measured on a thread that can read it.**
+    ///
+    /// A PDF is measured off the preview thread, and the reader that measure asks is
+    /// `Windows.Data.Pdf`, which needs an apartment on the thread that calls it (see
+    /// `pdf_preview::initialize_apartment`). This thread deliberately takes none: the only
+    /// thread that reads the document here is the measure thread, so what the test proves is
+    /// that the measure thread takes its own. A read that cannot answer is the hover that never
+    /// shows, because the layout goes on placing the spinner for as long as the file is on the
+    /// list of reads running (see `measure_waiting`) — the "it keeps loading" a hover of a PDF
+    /// was reported as.
+    #[test]
+    fn pdf_hover_measure_answers_on_a_thread_of_its_own() {
+        let folder = std::env::temp_dir().join("rust-hover-preview-pdf-measure");
+        std::fs::create_dir_all(&folder).expect("a folder to write the document into");
+        let path = folder.join("measured.pdf");
+        std::fs::write(&path, multi_page_pdf(6)).expect("a document of six pages");
+
+        // A file nothing has measured is the wait for its box rather than a box, which is what
+        // the layout places the spinner by (see `measured_off_the_tick`).
+        let started = Instant::now();
+        assert_eq!(
+            super::super::dimensions::pdf_page_box(&path),
+            Some((
+                office_preview::WAITING_BOX,
+                office_preview::WAITING_BOX
+            )),
+            "a file nothing has measured yet is the wait for its box"
+        );
+
+        // The measure answers, on its own thread, within the cap the layout waits for it.
+        while super::super::hover_facts::measure_waiting(&path) {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "the measure of a PDF never answered, which is a hover that spins forever"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let took = started.elapsed();
+
+        // And what it answered with is the page's own size, which is the same answer the reader
+        // gives when it is asked on a thread that has an apartment.
+        let held = super::super::hover_facts::held_box(
+            &path,
+            &file_version(&path),
+            &super::super::hover_facts::MeasureScope::File,
+        );
+        println!("PDF hover, the box measured off the tick in {took:?}: {held:?}");
+        assert_eq!(
+            held,
+            Some(Some((595, 842))),
+            "the measure thread answered with the page's own size rather than with nothing"
+        );
+        assert!(
+            took < super::super::hover_facts::MEASURE_WAIT_CAP,
+            "the box landed inside the wait a hover is given, and took {took:?}"
+        );
+    }
     /// A document of several pages, written the way the format is written: a cross-reference table of
     /// the byte offset each object begins at, and a trailer naming the catalogue. Every page carries
     /// its own number and a rule of its own colour, so a picture of two of them side by side says

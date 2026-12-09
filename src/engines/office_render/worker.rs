@@ -385,6 +385,14 @@ fn worker_main() {
 
         if let Some(request) = take_request() {
             if request.requested.elapsed() > Duration::from_secs(REQUEST_STALE_SECS) {
+                // **A request too old to draw is still a request that has to be answered.**
+                // What waits on it is a hover in the spinner, and the loop keeps it there until
+                // an answer lands (see `page_render_pending`): a request dropped in silence is
+                // that hover spinning for as long as the window is up, which is a preview that
+                // never comes rather than one that failed. Nothing is drawn for it — the
+                // pointer left long ago — and the answer says so, which ends the wait where
+                // every other failed wait ends.
+                preview_window::notify_office_render(&request.source, request.generation, false);
                 continue;
             }
 

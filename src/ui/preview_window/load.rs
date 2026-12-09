@@ -1043,9 +1043,12 @@ mod pdf_hover_tests {
             &super::super::hover_facts::MeasureScope::File,
         );
         println!("PDF hover, the box measured off the tick in {took:?}: {held:?}");
+        // The page is A4 in points, 595 by 842, and what the reader answers in is DIPs, which are
+        // 96ths of an inch rather than 72nds: the box is the same page said in the units the
+        // layout is measured in (see `page_size_in_dips`).
         assert_eq!(
             held,
-            Some(Some((595, 842))),
+            Some(Some((793, 1123))),
             "the measure thread answered with the page's own size rather than with nothing"
         );
         assert!(

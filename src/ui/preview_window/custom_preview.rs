@@ -8442,17 +8442,15 @@ fn try_attach_thread_hooks_result(
     cwp_proc: HOOKPROC,
     tid: u32,
 ) -> Result<(HHOOK, HHOOK), (&'static str, u32)> {
-    let hinst = HINSTANCE(hmod.0);
-    let cbt = unsafe { SetWindowsHookExW(WH_CBT, cbt_proc, hinst, tid) }
-        .map_err(|_| ("WH_CBT", win_err()))?;
-    match unsafe { SetWindowsHookExW(WH_CALLWNDPROC, cwp_proc, hinst, tid) } {
-        Ok(cwp) => Ok((cbt, cwp)),
-        Err(_) => {
-            let err = win_err();
-            let _ = unsafe { UnhookWindowsHookEx(cbt) };
-            Err(("WH_CALLWNDPROC", err))
-        }
-    }
+    // **No hook is installed into another process's thread in this build.**
+    //
+    // This is the one place the app called SetWindowsHookExW, to hang WH_CBT and WH_CALLWNDPROC on a
+    // program it is drawing so the hook DLL could take the window over. That is a hook into another
+    // process, which is what an antivirus reads as malicious however it is meant, and this app is
+    // unsigned, so the call is gone rather than guarded: every caller gets the failure it already
+    // handles, and the capture falls back the way it does on a machine without the DLL.
+    let _ = (hmod, cbt_proc, cwp_proc, tid);
+    Err(("WH_CBT", 0))
 }
 
 /// Attach a hook session directly onto `(pid, tid)` for child/brokered processes or late threads.

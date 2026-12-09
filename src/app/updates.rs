@@ -377,18 +377,19 @@ pub(crate) fn install_silently_in_background() {
 /// The two callers differ in what they say about an answer of `false`: a click is told, and a
 /// silent install says nothing at all.
 fn run_installer(version: &str) -> bool {
-    let Some(installer) = fetch_installer(version) else {
-        return false;
-    };
-
-    // **The installer is a hand-off and is started as the desktop user.** An update's own installer
-    // is a program that replaces this app in this user's folder, and on an elevated run it must not
-    // be an elevated one: what it would do as an administrator is write an installation into a
-    // token that is not the user's, which is the one thing an update must never do (`hand_off`).
-    match installer.to_str() {
-        Some(installer) => crate::app::hand_off::run(installer, "/S /R"),
-        None => false,
-    }
+    // **This build does not update itself.** An update used to be fetched from the release and
+    // started as a program that replaces this app in this user's folder. A program that downloads
+    // another program and runs it is one of the behaviours an antivirus reads as malicious, and
+    // this app is unsigned, so that road is gone from this executable rather than switched off:
+    // nothing here calls `fetch_installer` any more, so the linker drops the download with it, its
+    // strings and its imports.
+    //
+    // What the two callers get is the answer they already handle: nothing was put on. A click on
+    // the update row says so (`download_failed`), and the silent install says nothing at all. The
+    // release page is still opened where the user asks for it (`open_release_page`), which is the
+    // one road left: the user takes the new version themselves.
+    let _ = version;
+    false
 }
 
 /// The other way to take the update, which is the `Manual` answer: the release
@@ -1062,4 +1063,4 @@ mod tests {
         assert!(written > 1024, "written: {written}");
         assert!(body.contains("rust-hover-preview"), "body: {body:.80}");
     }
-}
+                }

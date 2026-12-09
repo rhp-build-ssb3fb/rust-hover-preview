@@ -174,3 +174,4 @@ jobs:
 # rebuild trigger 2026-12-09 b: the measure thread takes the apartment its reader needs
 # rebuild trigger 2026-12-09 c: a render request too old to draw is still answered
 # rebuild trigger 2026-12-09 d: the measured box is DIPs, and the test says so
+# rebuild trigger 2026-12-09 e: no hook into another process, no installer of our own

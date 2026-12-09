@@ -57,12 +57,30 @@ pub(super) const MEASURED_BOXES_MAX_ENTRIES: usize = 256;
 /// `measure_waiting`). A file whose version changes while it is being read is measured again by
 /// the next hover: this list says a read is running, and what that read answered is held only
 /// for the version it was a read of (see `hold_box`).
-pub(super) static MEASURING: Lazy<Mutex<Vec<PathBuf>>> = Lazy::new(|| Mutex::new(Vec::new()));
+///
+/// The time each read began is kept with it, because a read is the one wait in this app that
+/// has no cap of its own: what a hover waits for is asked of this list, and a read that never
+/// answers would place the spinner for as long as the process runs (see `MEASURE_WAIT_CAP`).
+pub(super) static MEASURING: Lazy<Mutex<Vec<(PathBuf, std::time::Instant)>>> =
+    Lazy::new(|| Mutex::new(Vec::new()));
 
 /// Entries the list of running measures holds before it is emptied. It is a list of reads in
 /// flight, so it is never more than a handful long; the ceiling is what a stuck thread would
 /// cost.
 pub(super) const MEASURING_MAX_ENTRIES: usize = 64;
+
+/// How long a hover waits on a measure taken off this thread before it stops waiting for it.
+///
+/// A measure is a read of the file on a thread of its own, and a read that never answers is a
+/// hover that never shows: the spinner stays up for as long as the file sits on the list of
+/// reads running, because a read is given no cap of its own (see `awaiting_engine`). What is
+/// capped here is the *wait*, not the read. Past this the layout stops placing the spinner and
+/// the file is loaded anyway, on the worker thread whose head takes the apartment the readers
+/// need (see `spawn_load_worker`), so a reader that will not answer on the measure thread is a
+/// slow first paint rather than a preview that never comes. The read itself is left to finish,
+/// and what it answers is held for the next hover of the file, which is then placed at the box
+/// the file asked for rather than at the spinner's.
+pub(super) const MEASURE_WAIT_CAP: std::time::Duration = std::time::Duration::from_secs(6);
 
 /// The box held for this version of this file, measured against `scope` — or `None` when
 /// nothing is held for it, which is not the same answer as a held `None`.
@@ -122,7 +140,7 @@ pub(super) fn begin_measure(path: &Path) -> bool {
         return false;
     };
 
-    if measuring.iter().any(|running| running == path) {
+    if measuring.iter().any(|(running, _)| running == path) {
         return false;
     }
 
@@ -130,7 +148,7 @@ pub(super) fn begin_measure(path: &Path) -> bool {
         measuring.clear();
     }
 
-    measuring.push(path.to_path_buf());
+    measuring.push((path.to_path_buf(), std::time::Instant::now()));
 
     true
 }
@@ -141,7 +159,7 @@ pub(super) fn end_measure(path: &Path) {
         return;
     };
 
-    measuring.retain(|running| running != path);
+    measuring.retain(|(running, _)| running != path);
 }
 
 /// Whether this file is being measured right now: the question the layout places the wait by.
@@ -153,7 +171,11 @@ pub(super) fn end_measure(path: &Path) {
 pub(super) fn measure_waiting(path: &Path) -> bool {
     MEASURING
         .lock()
-        .map(|measuring| measuring.iter().any(|running| running == path))
+        .map(|measuring| {
+            measuring
+                .iter()
+                .any(|(running, since)| running == path && since.elapsed() < MEASURE_WAIT_CAP)
+        })
         .unwrap_or(false)
 }
 
@@ -185,6 +207,18 @@ pub(super) fn spawn_measure_probe(
     measure: impl FnOnce() -> Option<(u32, u32)> + Send + 'static,
 ) {
     std::thread::spawn(move || {
+        // **This thread is one of the readers', so it takes the apartment they need.** A PDF is
+        // read through `Windows.Data.Pdf` and a picture through the codec Windows has, and the
+        // reader says of its own calls that every thread that probes or renders a page has to
+        // initialize the apartment before its first call (`pdf_preview::initialize_apartment`).
+        // The preview thread takes them at the head of its loop and the load worker takes them at
+        // the head of its own; this thread, which reads the file before either of those has been
+        // asked for anything, was the one place a read was made without them — and a read that
+        // cannot answer is a hover that stays in the spinner, since the layout goes on placing the
+        // wait for as long as the file is on the list of reads running (see `measure_waiting`).
+        pdf_preview::initialize_apartment();
+        wic_image::initialize_apartment();
+
         // A read that panicked is no box, and no box is an answer; what it must not be is an
         // unwind past the mark that says the read is done with (see above).
         let size = std::panic::catch_unwind(std::panic::AssertUnwindSafe(measure)).unwrap_or(None);

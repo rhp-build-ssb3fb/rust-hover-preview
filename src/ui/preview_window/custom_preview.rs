@@ -1614,37 +1614,26 @@ pub(super) fn show(path: &Path, at: Where) -> bool {
 
     let launch_filetime = current_filetime_u64();
     let launched_at = Instant::now();
-    let (process, pid, tid, hook_session, capture_technique) = if requested_capture
-        == CustomCaptureTechnique::InProcessHook
-        || uses_hook_enforcement(placement)
-    {
-        let init = hook_init_for(requested_capture, placement, hook_provisional);
-        let Some((proc_handle, pid, tid, session)) = launch_with_hook(
-            &exe,
-            &arguments,
-            path,
-            path_method,
-            hook_provisional,
-            requested_capture,
-            init,
-        ) else {
-            cp_trace!(
-                "show: launch_with_hook_failed path={} exe={} req_cap={:?} placement={:?}",
-                path_basename(path),
-                path_basename(Path::new(&exe)),
-                requested_capture,
-                placement
-            );
-            return false;
-        };
-        let effective =
-            if requested_capture == CustomCaptureTechnique::InProcessHook && session.is_none() {
-                CustomCaptureTechnique::InvisibleLayered
-            } else {
-                requested_capture
-            };
-        (proc_handle, pid, tid, session, effective)
+    // **The hook installed into another process's thread is not in this build.**
+    //
+    // A custom preview that asked for `InProcessHook` used to be launched suspended, with
+    // `WH_CBT` and `WH_CALLWNDPROC` hooks attached to the child's thread and
+    // `custom_preview_hook.dll` pre-attached to it. That is a hook into another process, which is
+    // the one behaviour in this app an antivirus reads as malicious however it is meant, and the
+    // program is unsigned, so the whole build was quarantined on the user's machine. The path is
+    // gone from this executable rather than switched off: nothing here calls it, so the linker
+    // drops it, its strings and its imports with it.
+    //
+    // What a preset asking for it gets is what a machine without the DLL already got: the
+    // invisible layered technique, which draws the program's window without hooking it (see
+    // `CustomCaptureTechnique::InvisibleLayered`). The hook itself still exists as
+    // `custom_preview_hook.dll` for a build that ships it deliberately.
+    let capture_technique = if requested_capture == CustomCaptureTechnique::InProcessHook {
+        CustomCaptureTechnique::InvisibleLayered
     } else {
+        requested_capture
+    };
+    let (process, pid, tid, hook_session, capture_technique) = {
         let Some((proc_handle, pid)) = launch(
             &exe,
             &arguments,
@@ -1662,7 +1651,7 @@ pub(super) fn show(path: &Path, at: Where) -> bool {
             );
             return false;
         };
-        (proc_handle, pid, 0, None, requested_capture)
+        (proc_handle, pid, 0, None, capture_technique)
     };
     let process = Arc::new(process);
     let Some(host) = (unsafe { ensure_host() }) else {

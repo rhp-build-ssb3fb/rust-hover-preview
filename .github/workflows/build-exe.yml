@@ -20,6 +20,42 @@ jobs:
           }
           exit $code
         shell: pwsh
+      # **The exe is one file and needs nothing installed.** The C runtime is linked into it rather
+      # than imported (see `.cargo/config.toml`), so what it asks the machine for is Windows itself.
+      # This lists the DLLs it imports and fails the build if any of them is the MSVC runtime, which
+      # is what would put the VC++ redistributable back between the user and a working preview.
+      - name: Show the exe's imports
+        run: |
+          Write-Host ("exe size: " + (Get-Item target/release/rust-hover-preview.exe).Length + " bytes")
+          python tools/exe_imports.py target/release/rust-hover-preview.exe
+          exit $LASTEXITCODE
+        shell: pwsh
+      # And it runs with nothing beside it: the exe alone in an empty folder, started, still alive
+      # ten seconds later, and the folder still holding nothing but the exe. A file written beside
+      # it would be a second file the user has to carry, which is the thing this build is for.
+      - name: Run the exe alone in an empty folder
+        run: |
+          $alone = Join-Path $env:RUNNER_TEMP "alone"
+          Remove-Item -Recurse -Force $alone -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $alone | Out-Null
+          Copy-Item target/release/rust-hover-preview.exe $alone
+          $exe = Join-Path $alone "rust-hover-preview.exe"
+          $process = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 10
+          $alive = -not $process.HasExited
+          $beside = @(Get-ChildItem $alone | ForEach-Object { $_.Name })
+          Write-Host ("still running after 10 seconds: " + $alive)
+          Write-Host ("files in the folder: " + ($beside -join ", "))
+          if ($alive) { Stop-Process -Id $process.Id -Force }
+          if (-not $alive) {
+            Write-Host "the exe exited on its own, with nothing beside it"
+            exit 1
+          }
+          if ($beside.Count -ne 1) {
+            Write-Host "something was written beside the exe"
+            exit 1
+          }
+        shell: pwsh
       # What a PDF hover costs, measured through the loader a hover goes through, and the page
       # the test target on its own first, so a compile error lands in a log small enough to read
       # whole (the run below it is minutes of output, and the viewer truncates a log that size).
@@ -134,3 +170,4 @@ jobs:
 # rebuild trigger 2026-12-08 z: the hold reads the published box
 # rebuild trigger 2026-12-08 aa: the marks on the page, and the press that turns them
 # rebuild trigger 2026-12-08 ab: a lit mark is a square of its colour
+# rebuild trigger 2026-12-09: one exe with the runtime linked in

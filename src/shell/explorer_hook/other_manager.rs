@@ -210,6 +210,7 @@ fn read_folder(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
     let answer = super::arke::the_folder_arke_shows(frame)
         .or_else(|| folder_from_the_title(frame))
         .or_else(|| folder_from_fields(resolver, frame))
+        .or_else(|| folder_from_text(resolver, frame))
         .or_else(|| folder_from_crumbs(resolver, frame));
     other_log(&format!(
         "folder of frame {:?} -> {}",
@@ -272,6 +273,70 @@ fn folder_from_fields(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
                 texts[0], texts[1]
             ));
             if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// A folder out of any **text** the window draws, for a manager that shows its path as a line of
+/// its own rather than in an address field: a header, a status line, a page.
+///
+/// It is asked after the edit fields and before the links, because a path a window writes as one
+/// string is a better witness than the names a link row is made of. **Only a wide line counts**: a
+/// path spans the window, and the rows of a sidebar or a list are narrow, so a box narrower than
+/// `A_PATH_IS_WIDE` of the frame is not read as one. The join that follows is gated on the file
+/// existing in that folder, so a folder read wrongly answers with no preview rather than with
+/// another file's.
+fn folder_from_text(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
+    folder_from_a_control_type(resolver, frame, UIA_TextControlTypeId)
+        .or_else(|| folder_from_a_control_type(resolver, frame, UIA_DocumentControlTypeId))
+}
+
+/// How much of a window's width a line has to span to be read as a path.
+const A_PATH_IS_WIDE: i32 = 40;
+
+/// The folder a line of one control type names, where it is wide enough to be a path.
+fn folder_from_a_control_type(
+    resolver: &ItemResolver,
+    frame: HWND,
+    control_type: UIA_CONTROLTYPE_ID,
+) -> Option<PathBuf> {
+    let automation = resolver.automation.as_ref()?;
+    let cache = resolver.cache.as_ref()?;
+    let mut frame_rect = RECT::default();
+    // Safety: the rectangle is this call's own and a handle the desktop gave out is asked about.
+    if unsafe { GetWindowRect(frame, &mut frame_rect) }.is_err() {
+        return None;
+    }
+    let wide_enough = (frame_rect.right - frame_rect.left) * A_PATH_IS_WIDE / 100;
+    unsafe {
+        let root = automation.ElementFromHandle(frame).ok()?;
+        let condition = automation
+            .CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(control_type.0))
+            .ok()?;
+        let found = root
+            .FindAllBuildCache(TreeScope_Subtree, &condition, cache)
+            .ok()?;
+        for index in 0..found.Length().unwrap_or(0).min(THE_MOST_ELEMENTS_READ) {
+            let Ok(element) = found.GetElement(index) else {
+                continue;
+            };
+            let Some(bounds) = element_bounds(&element) else {
+                continue;
+            };
+            if bounds.right - bounds.left < wide_enough {
+                continue;
+            }
+            let texts = [element_value(&element), element_name(&element)];
+            if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
+                other_log(&format!(
+                    "text line: value={:?} name={:?} -> {}",
+                    texts[0],
+                    texts[1],
+                    path.display()
+                ));
                 return Some(path);
             }
         }

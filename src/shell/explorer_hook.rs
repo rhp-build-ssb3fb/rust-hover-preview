@@ -106,10 +106,10 @@ use windows::Win32::UI::Accessibility::{
     IUIAutomationRegistrar, IUIAutomationSelectionPattern, IUIAutomationTreeWalker,
     TreeScope_Children, TreeScope_Element, TreeScope_Subtree, UIA_AutomationIdPropertyId,
     UIA_BoundingRectanglePropertyId, UIA_ControlTypePropertyId, UIA_DataItemControlTypeId,
-    UIA_EditControlTypeId, UIA_GroupControlTypeId, UIA_LegacyIAccessiblePatternId,
-    UIA_ListItemControlTypeId, UIA_NamePropertyId, UIA_NativeWindowHandlePropertyId,
-    UIA_SelectionPatternId, UIA_TextControlTypeId, UIAutomationPropertyInfo, UIAutomationType_Int,
-    UIA_CONTROLTYPE_ID, UIA_PROPERTY_ID,
+    UIA_DocumentControlTypeId, UIA_EditControlTypeId, UIA_GroupControlTypeId,
+    UIA_LegacyIAccessiblePatternId, UIA_ListItemControlTypeId, UIA_NamePropertyId,
+    UIA_NativeWindowHandlePropertyId, UIA_SelectionPatternId, UIA_TextControlTypeId,
+    UIAutomationPropertyInfo, UIAutomationType_Int, UIA_CONTROLTYPE_ID, UIA_PROPERTY_ID,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, GetDpiForSystem, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{

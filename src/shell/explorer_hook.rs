@@ -44,6 +44,7 @@
 //! items rather than naming them through their own — so that moving one question across a
 //! boundary is not a change to it.
 
+mod arke;
 mod everything;
 mod file_dialog;
 mod focus_items;

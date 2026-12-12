@@ -203,7 +203,12 @@ pub(super) fn other_manager_folder(resolver: &mut ItemResolver, frame: isize) ->
 }
 
 fn read_folder(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
-    let answer = folder_from_the_title(frame)
+    // **Arke is asked its own question first**, because it is the one manager here that will name
+    // the folder it is showing rather than leave it to be guessed out of its window: its path bar is
+    // a row of links with no drive in them, and its title is not a path, so the three roads below
+    // all answer nothing for it (see `arke`).
+    let answer = super::arke::the_folder_arke_shows(frame)
+        .or_else(|| folder_from_the_title(frame))
         .or_else(|| folder_from_fields(resolver, frame))
         .or_else(|| folder_from_crumbs(resolver, frame));
     other_log(&format!(
@@ -386,6 +391,18 @@ pub(super) fn item_path(
         other_log(&format!("row name is a path: {}", path.display()));
         return Some(path);
     }
+    // **A search is the one place Arke names the file itself**: its selection in a search pane is
+    // the result under the cursor, as a full path, so a row whose folder is a search needs no join
+    // (see `arke`).
+    if let Some(path) = super::arke::the_item_arke_has_under_the_pointer(HWND(
+        window.frame as *mut core::ffi::c_void,
+    )) {
+        if let Some(path) = normalize_media_path(path) {
+            other_log(&format!("arke search item: {}", path.display()));
+            return Some(path);
+        }
+    }
+
     let name = item.name.trim();
     if name.is_empty() || is_container_name(name) {
         other_log("row name is empty or a container: no answer");

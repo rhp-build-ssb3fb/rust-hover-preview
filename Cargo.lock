@@ -1043,7 +1043,7 @@ dependencies = [
 
 [[package]]
 name = "rust-hover-preview"
-version = "0.6.6"
+version = "0.6.25"
 dependencies = [
  "brotli",
  "brotli-decompressor",
@@ -1058,6 +1058,7 @@ dependencies = [
  "once_cell",
  "pulldown-cmark",
  "roxmltree",
+ "serde_json",
  "sevenz-rust2",
  "syntect",
  "tar",

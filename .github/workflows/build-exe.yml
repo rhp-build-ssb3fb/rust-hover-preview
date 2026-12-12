@@ -182,3 +182,5 @@ jobs:
 # rebuild trigger 2026-12-12 b: a path line of any manager is read as the folder
 
 # rebuild trigger 2026-12-12 c: a path element taught once per program
+
+# rebuild trigger 2026-12-12 d: a path line is only read over the item it belongs to

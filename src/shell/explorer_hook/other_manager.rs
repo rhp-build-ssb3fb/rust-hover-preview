@@ -211,7 +211,6 @@ fn read_folder(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
         .or_else(|| folder_from_the_learned_field(resolver, frame))
         .or_else(|| folder_from_the_title(frame))
         .or_else(|| folder_from_fields(resolver, frame))
-        .or_else(|| folder_from_text(resolver, frame))
         .or_else(|| folder_from_crumbs(resolver, frame));
     other_log(&format!(
         "folder of frame {:?} -> {}",
@@ -379,42 +378,64 @@ fn folder_from_the_learned_field(resolver: &ItemResolver, frame: HWND) -> Option
 /// A folder out of any **text** the window draws, for a manager that shows its path as a line of
 /// its own rather than in an address field: a header, a status line, a page.
 ///
-/// It is asked after the edit fields and before the links, because a path a window writes as one
-/// string is a better witness than the names a link row is made of. **Only a wide line counts**: a
-/// path spans the window, and the rows of a sidebar or a list are narrow, so a box narrower than
-/// `A_PATH_IS_WIDE` of the frame is not read as one. The join that follows is gated on the file
-/// existing in that folder, so a folder read wrongly answers with no preview rather than with
-/// another file's.
-fn folder_from_text(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
-    folder_from_a_control_type(resolver, frame, UIA_TextControlTypeId)
-        .or_else(|| folder_from_a_control_type(resolver, frame, UIA_DocumentControlTypeId))
+/// **It is the last route, and it is the one that has to be right**, because what it reads is a line
+/// rather than the answer to a question about the item: a window with two panes shows two paths, and
+/// the one that is not the pointer's would name another folder in which a file of the same name may
+/// exist. So a line is only read when it can be the item's own — it spans most of the window
+/// (`A_PATH_IS_WIDE`), its box covers the item's centre across, and it is drawn **above** the item,
+/// which is where a path bar stands over its own listing and never over another pane's. Of the lines
+/// that qualify the nearest above wins, and none qualifying answers nothing at all: no preview is
+/// better than another folder's file of the same name.
+fn folder_from_text(resolver: &ItemResolver, frame: HWND, item: RECT) -> Option<PathBuf> {
+    let mut lines = folder_lines_of_a_control_type(resolver, frame, UIA_TextControlTypeId);
+    lines.extend(folder_lines_of_a_control_type(
+        resolver,
+        frame,
+        UIA_DocumentControlTypeId,
+    ));
+    let answer = the_line_over_the_item(item, &lines);
+    if let Some(path) = answer.as_ref() {
+        other_log(&format!(
+            "text line above the item at {}: {}",
+            item.top,
+            path.display()
+        ));
+    }
+    answer
 }
 
 /// How much of a window's width a line has to span to be read as a path.
 const A_PATH_IS_WIDE: i32 = 40;
 
-/// The folder a line of one control type names, where it is wide enough to be a path.
-fn folder_from_a_control_type(
+/// Every line of one control type that is wide enough to be a path, with the box it is drawn in.
+fn folder_lines_of_a_control_type(
     resolver: &ItemResolver,
     frame: HWND,
     control_type: UIA_CONTROLTYPE_ID,
-) -> Option<PathBuf> {
-    let automation = resolver.automation.as_ref()?;
-    let cache = resolver.cache.as_ref()?;
+) -> Vec<(RECT, PathBuf)> {
+    let mut lines = Vec::new();
+    let (Some(automation), Some(cache)) = (resolver.automation.as_ref(), resolver.cache.as_ref())
+    else {
+        return lines;
+    };
     let mut frame_rect = RECT::default();
     // Safety: the rectangle is this call's own and a handle the desktop gave out is asked about.
     if unsafe { GetWindowRect(frame, &mut frame_rect) }.is_err() {
-        return None;
+        return lines;
     }
     let wide_enough = (frame_rect.right - frame_rect.left) * A_PATH_IS_WIDE / 100;
     unsafe {
-        let root = automation.ElementFromHandle(frame).ok()?;
-        let condition = automation
+        let Ok(root) = automation.ElementFromHandle(frame) else {
+            return lines;
+        };
+        let Ok(condition) = automation
             .CreatePropertyCondition(UIA_ControlTypePropertyId, &VARIANT::from(control_type.0))
-            .ok()?;
-        let found = root
-            .FindAllBuildCache(TreeScope_Subtree, &condition, cache)
-            .ok()?;
+        else {
+            return lines;
+        };
+        let Ok(found) = root.FindAllBuildCache(TreeScope_Subtree, &condition, cache) else {
+            return lines;
+        };
         for index in 0..found.Length().unwrap_or(0).min(THE_MOST_ELEMENTS_READ) {
             let Ok(element) = found.GetElement(index) else {
                 continue;
@@ -427,17 +448,25 @@ fn folder_from_a_control_type(
             }
             let texts = [element_value(&element), element_name(&element)];
             if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
-                other_log(&format!(
-                    "text line: value={:?} name={:?} -> {}",
-                    texts[0],
-                    texts[1],
-                    path.display()
-                ));
-                return Some(path);
+                lines.push((bounds, path));
             }
         }
     }
-    None
+    lines
+}
+
+/// The folder of the nearest line drawn above `item` whose box covers the item across, or nothing
+/// where no line does. This is the whole of the rule that keeps a window with two panes from
+/// answering with the other pane's folder (see `folder_from_text`).
+fn the_line_over_the_item(item: RECT, lines: &[(RECT, PathBuf)]) -> Option<PathBuf> {
+    let middle = (item.left + item.right) / 2;
+    lines
+        .iter()
+        .filter(|(box_of, _)| {
+            box_of.left <= middle && middle <= box_of.right && box_of.bottom <= item.top
+        })
+        .min_by_key(|(box_of, _)| item.top - box_of.bottom)
+        .map(|(_, path)| path.clone())
 }
 
 /// A folder out of a breadcrumb: the link elements in the top part of the window, left to right,
@@ -570,7 +599,13 @@ pub(super) fn item_path(
         return None;
     }
 
-    let Some(folder) = other_manager_folder(resolver, window.frame) else {
+    let Some(folder) = other_manager_folder(resolver, window.frame).or_else(|| {
+        folder_from_text(
+            resolver,
+            HWND(window.frame as *mut core::ffi::c_void),
+            item.bounds,
+        )
+    }) else {
         other_log("no folder could be read from the window: no answer");
         return None;
     };

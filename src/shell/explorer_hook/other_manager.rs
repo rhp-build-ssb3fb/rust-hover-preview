@@ -208,6 +208,7 @@ fn read_folder(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
     // a row of links with no drive in them, and its title is not a path, so the three roads below
     // all answer nothing for it (see `arke`).
     let answer = super::arke::the_folder_arke_shows(frame)
+        .or_else(|| folder_from_the_learned_field(resolver, frame))
         .or_else(|| folder_from_the_title(frame))
         .or_else(|| folder_from_fields(resolver, frame))
         .or_else(|| folder_from_text(resolver, frame))
@@ -273,6 +274,101 @@ fn folder_from_fields(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
                 texts[0], texts[1]
             ));
             if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
+                return Some(path);
+            }
+        }
+    }
+    None
+}
+
+/// The file that says which element of a program is its path: one line per program, the program's
+/// executable name and the element's own key, separated by a tab.
+///
+/// A program whose path is drawn in a way nothing here recognises is taught once, by writing its line
+/// by hand: `totalcmd64.exe<TAB>id:1001` reads the element whose AutomationId is `1001`, and
+/// `dopus.exe<TAB>name:C:\Work` the element whose own name is that. It is the same shape as
+/// `other-managers.txt` next door — a file beside `config.ini` rather than a row of the settings,
+/// because what it holds is a fact about another program rather than a choice of this one.
+const LEARNED_PATH_FIELDS: &str = "path-fields.txt";
+
+/// The key a program's path element was taught under, read at most once a second.
+fn learned_path_field(exe: &str) -> Option<String> {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+    static CACHE: Mutex<Option<(Instant, Vec<(String, String)>)>> = Mutex::new(None);
+
+    let now = Instant::now();
+    if let Ok(cache) = CACHE.lock() {
+        if let Some((read_at, lines)) = cache.as_ref() {
+            if now.duration_since(*read_at) < Duration::from_secs(1) {
+                return answer_for(lines, exe);
+            }
+        }
+    }
+
+    let mut lines = Vec::new();
+    if let Some(path) = crate::config::config::AppConfig::config_path()
+        .map(|path| path.with_file_name(LEARNED_PATH_FIELDS))
+    {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            for line in text.lines() {
+                let line = line.trim_end();
+                if line.trim().is_empty() || line.starts_with('#') || line.starts_with(';') {
+                    continue;
+                }
+                if let Some((program, key)) = line.split_once('\t') {
+                    lines.push((program.trim().to_string(), key.trim().to_string()));
+                }
+            }
+        }
+    }
+
+    let answer = answer_for(&lines, exe);
+    if let Ok(mut cache) = CACHE.lock() {
+        *cache = Some((now, lines));
+    }
+    answer
+}
+
+fn answer_for(lines: &[(String, String)], exe: &str) -> Option<String> {
+    lines
+        .iter()
+        .find(|(program, _)| program.eq_ignore_ascii_case(exe))
+        .map(|(_, key)| key.clone())
+}
+
+/// The folder the element a program was taught for names, read through the key `learned_path_field`
+/// gives: `id:<automation id>` or `name:<the element's own name>`.
+fn folder_from_the_learned_field(resolver: &ItemResolver, frame: HWND) -> Option<PathBuf> {
+    let exe = the_image_name_of(frame)?;
+    let key = learned_path_field(&exe)?;
+    let (property, wanted) = if let Some(id) = key.strip_prefix("id:") {
+        (UIA_AutomationIdPropertyId, id.to_string())
+    } else if let Some(name) = key.strip_prefix("name:") {
+        (UIA_NamePropertyId, name.to_string())
+    } else {
+        (UIA_AutomationIdPropertyId, key.clone())
+    };
+    let automation = resolver.automation.as_ref()?;
+    let cache = resolver.cache.as_ref()?;
+    unsafe {
+        let root = automation.ElementFromHandle(frame).ok()?;
+        let condition = automation
+            .CreatePropertyCondition(property, &VARIANT::from(wanted.as_str()))
+            .ok()?;
+        let found = root
+            .FindAllBuildCache(TreeScope_Subtree, &condition, cache)
+            .ok()?;
+        for index in 0..found.Length().unwrap_or(0).min(THE_MOST_ELEMENTS_READ) {
+            let Ok(element) = found.GetElement(index) else {
+                continue;
+            };
+            let texts = [element_value(&element), element_name(&element)];
+            if let Some(path) = texts.iter().flatten().find_map(|text| folder_in_text(text)) {
+                other_log(&format!(
+                    "learned field {key:?} of {exe}: {}",
+                    path.display()
+                ));
                 return Some(path);
             }
         }

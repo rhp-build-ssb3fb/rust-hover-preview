@@ -42,7 +42,7 @@ pub(super) use setters::{
     set_pin_nav_audio, set_pin_nav_image, set_pin_nav_others, set_pin_nav_video,
     set_pin_scaling_mode, set_preview_scale, set_same_file_rehover_delay, set_settling_delay,
     set_text_font_scale, set_text_scale, set_theme, set_theme_from_menu, set_tick_ms,
-    set_trigger_key_mode, set_vector_background, set_vector_scale, set_video_engine,
+    set_trigger_key, set_trigger_key_mode, set_vector_background, set_vector_scale, set_video_engine,
     set_video_scale, set_video_volume, set_webview_idle, set_zoom_background,
     toggle_bypass_placement, toggle_custom_preview_enabled, toggle_loop, toggle_pin_camera_follows,
     toggle_pin_playlist_always_open, toggle_pin_shuffle, PinShuffle,

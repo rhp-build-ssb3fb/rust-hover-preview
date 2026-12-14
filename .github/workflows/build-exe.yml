@@ -192,3 +192,5 @@ jobs:
 # rebuild trigger 2026-12-12 d: a path line is only read over the item it belongs to
 
 # rebuild trigger 2026-12-14: the card is captured in both themes
+
+# rebuild trigger 2026-12-14 b: the hover frame is drawn as a card

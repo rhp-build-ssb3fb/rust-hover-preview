@@ -138,6 +138,19 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
             );
         }
 
+        // **The frame is the card.** A hover used to be the page and nothing else: the pixels of a
+        // document ran to the frame's four edges with no corner, no edge line and no depth, so what
+        // stood over the file manager was a raw page rather than a card laid over it. The chrome is
+        // drawn last, over the page and over the band, so every kind of media gets the same card
+        // (see `draw_card_chrome`).
+        // The spinner's own frame is an arc over the desktop, and the square it sits in is
+        // transparent on purpose (see the backdrop note above): an edge drawn around that square
+        // would be a rectangle standing over the list while the file is read, so the card is drawn
+        // on the frames that carry a page and not on the one that carries an arc.
+        if !media.should_draw_streaming_overlay() {
+            draw_card_chrome(out, width, height);
+        }
+
         Some((width, height))
     })() else {
         return;
@@ -1447,6 +1460,172 @@ pub(super) fn copy_frame_into_band(
     }
 
     true
+}
+
+/// How round the hover card's corners are, in pixels of the frame.
+///
+/// A card is a thing with an edge, and a corner is what says so before any line is drawn. Fourteen
+/// pixels is the radius a window of a modern desktop wears at 100% scale, and it is taken down for a
+/// frame too small to carry it (see `card_radius`), because a radius that is a large share of the
+/// card is a card that reads as a lozenge.
+pub(super) const CARD_RADIUS_PIXELS: f32 = 14.0;
+
+/// How far up from the card's foot the shadow it casts is laid, in pixels.
+const CARD_SHADOW_PIXELS: f32 = 12.0;
+
+/// How much of the card's own colour the shadow takes at the foot, as a share of the whole.
+///
+/// It is a shade rather than a shadow — a real drop shadow falls on what is *behind* the card, and
+/// there is nothing behind this frame to fall on (see `draw_card_chrome`) — so it is kept to a
+/// weight the eye reads as depth and never as a stain.
+const CARD_SHADOW_STRENGTH: f32 = 0.10;
+
+/// The radius a card of this size wears: the constant, or a quarter of the shorter side where the
+/// frame is too small to hold it.
+fn card_radius(width: u32, height: u32) -> f32 {
+    let smallest = width.min(height) as f32;
+    CARD_RADIUS_PIXELS.min(smallest / 4.0).max(0.0)
+}
+
+/// Draw the card the hover's frame is: its corners cut to a radius, a hairline edge along the cut,
+/// and a shadow laid up from its foot.
+///
+/// **Everything here is inside the frame, and that is the whole design.** The window is the frame's
+/// size — `UpdateLayeredWindow` is given the frame's width and height as the window's own — and the
+/// frame is what the layout fitted to the display (see `render_layered_preview_at`). A card drawn in
+/// a margin *around* the frame would therefore be a window larger than the frame, which costs twice:
+/// the preview takes the margin past the display's edge on a card that was fitted to it, and a
+/// layered window answers the pointer with the shape of its pixels, so the margin's own pixels would
+/// hold the mouse in a ring around the card where the list underneath should have it. So the card is
+/// the frame: the corners are cut out of the page, the edge is drawn a pixel inside it, and the page
+/// keeps every pixel it was laid out with. A drop shadow that falls outside the card needs a window
+/// margin and a placement that knows about it, which is a change to the window layer rather than to
+/// this one; what is drawn here instead is the shade of one, at the foot of the card.
+///
+/// The edge is drawn in the ink the page's own colour calls for rather than the ink of a theme
+/// setting: a hairline is the line between the card and what is behind it, and what is behind it is
+/// the desktop, so a dark page wants a light line and a light page wants a dark one whatever theme
+/// the page was laid out in (see `card_edge_ink`).
+pub(super) fn draw_card_chrome(out: &mut [u8], width: u32, height: u32) {
+    let radius = card_radius(width, height);
+    if width < 8 || height < 8 || radius < 1.0 {
+        return;
+    }
+    let Some(expected) = (width as usize).checked_mul(height as usize).and_then(|n| n.checked_mul(4))
+    else {
+        return;
+    };
+    if out.len() < expected {
+        return;
+    }
+
+    let ink = card_edge_ink(out, width, height);
+    let w = width as usize;
+    let h = height as usize;
+    let left = radius - 0.5;
+    let right = w as f32 - radius - 0.5;
+    let top = radius - 0.5;
+    let bottom = h as f32 - radius - 0.5;
+    // The hairline's own width: a pixel and a fifth, which is a line the eye sees as a line at 100%
+    // and as a soft edge at 200%, rather than the staircase a one-pixel line makes on a curve.
+    let line = 1.2f32;
+
+    for y in 0..h {
+        let dy = (top - y as f32).max(0.0).max(y as f32 - bottom);
+        let row = y * w * 4;
+        // The foot's shade is a share of the card's own colour, laid over the last rows of it and
+        // fading up to nothing, so the card sits on the desktop rather than being pasted onto it.
+        let foot = {
+            let up = (h as f32 - y as f32 - 1.0) / CARD_SHADOW_PIXELS;
+            if up < 1.0 {
+                CARD_SHADOW_STRENGTH * (1.0 - up).powi(2)
+            } else {
+                0.0
+            }
+        };
+
+        for x in 0..w {
+            let dx = (left - x as f32).max(0.0).max(x as f32 - right);
+            // The middle of the card is already the card: no corner reaches it, no line is drawn
+            // through it, and no shade is laid there. Walking it is the cost of the paint, so it is
+            // the one thing skipped rather than computed and thrown away.
+            if dx <= 0.0 && dy <= 0.0 && foot <= 0.0 {
+                continue;
+            }
+            let distance = (dx * dx + dy * dy).sqrt();
+            let coverage = (radius - distance + 0.5).clamp(0.0, 1.0);
+            let at = row + x * 4;
+
+            if coverage <= 0.0 {
+                out[at..at + 4].fill(0);
+                continue;
+            }
+
+            // The edge line is the part of the corner's coverage the inner radius does not reach:
+            // the same arc, a pixel and a fifth inside the one the corners are cut on.
+            let inner = (radius - line - distance + 0.5).clamp(0.0, 1.0);
+            let on_the_edge = (coverage - inner).clamp(0.0, 1.0) * ink[3] as f32 / 255.0;
+
+            let mut pixel = [out[at], out[at + 1], out[at + 2], out[at + 3]];
+            if coverage < 1.0 {
+                pixel[3] = (pixel[3] as f32 * coverage).round() as u8;
+            }
+            if on_the_edge > 0.0 {
+                for channel in 0..3 {
+                    pixel[channel] = (pixel[channel] as f32 * (1.0 - on_the_edge)
+                        + ink[channel] as f32 * on_the_edge)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
+                }
+            }
+            if foot > 0.0 && coverage >= 1.0 {
+                for channel in 0..3 {
+                    pixel[channel] = (pixel[channel] as f32 * (1.0 - foot)).round() as u8;
+                }
+            }
+            out[at..at + 4].copy_from_slice(&pixel);
+        }
+    }
+}
+
+/// The ink the card's edge is drawn in, read from the page it holds.
+///
+/// The middle of the frame is sampled rather than all of it: a page's own margins are its lightest
+/// part and a picture's subject is rarely in the middle of its border, so the middle is the honest
+/// answer to what colour the card is. A dark card takes a light line and a light card a dark one,
+/// and the line is drawn at the weight that reads as an edge rather than as a frame.
+fn card_edge_ink(out: &[u8], width: u32, height: u32) -> [u8; 4] {
+    let w = width as usize;
+    let h = height as usize;
+    let mut sum = 0u64;
+    let mut taken = 0u64;
+    let step = 7usize;
+    for y in (h / 4..h * 3 / 4).step_by(step) {
+        let row = y * w * 4;
+        for x in (w / 4..w * 3 / 4).step_by(step) {
+            let at = row + x * 4;
+            if at + 2 >= out.len() {
+                continue;
+            }
+            // BGRA, and a page's colour is not its channels: the eye's own weighting of them.
+            let luminance = 0.0722 * out[at] as f32
+                + 0.7152 * out[at + 1] as f32
+                + 0.2126 * out[at + 2] as f32;
+            sum += luminance as u64;
+            taken += 1;
+        }
+    }
+    if taken == 0 {
+        return [0, 0, 0, 40];
+    }
+    let mean = sum as f32 / taken as f32;
+    if mean < 140.0 {
+        // A dark card: a light line, at a weight a dark surface shows without a glow.
+        [235, 235, 238, 60]
+    } else {
+        // A light card: a dark line, lighter than the ink a page's text is set in.
+        [24, 24, 28, 46]
+    }
 }
 
 /// `compose_preview_pixels_into` for a frame that is not the whole surface: the frame is

@@ -175,6 +175,13 @@ unsafe fn try_show_context_menu(hwnd: HWND) -> Option<()> {
 }
 
 /// Build the entire tray popup menu from one consistent `AppConfig` snapshot (zero `CONFIG` locks).
+/// The modifiers the trigger key can be, as the ini spells them and as a hand reads them.
+///
+/// It is the same table the reading side walks (see `config`'s key names): the trigger and the pin
+/// key are read by one table, so a name offered here is a name that works.
+pub(super) const TRIGGER_KEY_CHOICES: [(&str, &str); 3] =
+    [("alt", "Alt"), ("ctrl", "Ctrl"), ("shift", "Shift")];
+
 pub(super) unsafe fn populate_context_menu(
     menu: HMENU,
     snap: &crate::config::config::AppConfig,
@@ -1176,6 +1183,41 @@ pub(super) unsafe fn populate_context_menu(
         match trigger_key_mode {
             TriggerKeyMode::Disable => ID_TRAY_TRIGGER_DISABLE as u32,
             TriggerKeyMode::Enable => ID_TRAY_TRIGGER_ENABLE as u32,
+        },
+        MF_BYCOMMAND.0,
+    );
+
+    // **Which key it is, as radios beside the switch that watches it.** The name of the key was the
+    // one part of the trigger that no hand could reach: the ini held `alt` and the submenu could only
+    // turn the watching on and off, so a user who wanted a different key had to edit a file. The
+    // three are one radio run rather than a submenu, because there are three of them and they are
+    // one answer.
+    let _ = AppendMenuW(trigger_menu, MF_SEPARATOR, 0, PCWSTR::null());
+    let trigger_key_now = snap.trigger_key.as_str();
+    let mut key_radios = 0usize;
+    for (index, (key, label)) in TRIGGER_KEY_CHOICES.iter().enumerate() {
+        let id = match index {
+            0 => ID_TRAY_TRIGGER_KEY_ALT,
+            1 => ID_TRAY_TRIGGER_KEY_CTRL,
+            _ => ID_TRAY_TRIGGER_KEY_SHIFT,
+        };
+        let label_wide: Vec<u16> = label
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let _ = AppendMenuW(trigger_menu, MF_STRING, id as usize, PCWSTR(label_wide.as_ptr()));
+        if trigger_key_now.eq_ignore_ascii_case(key) {
+            key_radios = index;
+        }
+    }
+    let _ = CheckMenuRadioItem(
+        trigger_menu,
+        ID_TRAY_TRIGGER_KEY_ALT as u32,
+        ID_TRAY_TRIGGER_KEY_SHIFT as u32,
+        match key_radios {
+            0 => ID_TRAY_TRIGGER_KEY_ALT as u32,
+            1 => ID_TRAY_TRIGGER_KEY_CTRL as u32,
+            _ => ID_TRAY_TRIGGER_KEY_SHIFT as u32,
         },
         MF_BYCOMMAND.0,
     );

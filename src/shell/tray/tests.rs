@@ -2257,6 +2257,109 @@ fn populate_context_menu_uses_single_snapshot_consistently() {
     let _ = unsafe { DestroyMenu(menu) };
 }
 
+/// The top of the tray menu, and the trigger key's own submenu, row by row — the teaching rows the
+/// menu opens on, and the key the trigger watches with the one the setting holds marked.
+///
+/// **The tray is a native popup and cannot be photographed** (`TrackPopupMenu` over `AppendMenuW`
+/// items), so this is what the tray is evidenced with: the rows as they are built, in order, with the
+/// state each carries. It prints them as well as asserting them, so a run's log carries the menu.
+#[test]
+fn the_menu_says_what_the_keys_do_and_offers_the_trigger_key_as_radios() {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreatePopupMenu, DestroyMenu, GetMenuItemCount, GetMenuState, GetMenuStringW, GetSubMenu,
+        MFS_CHECKED, MF_BYPOSITION,
+    };
+
+    let _folder = crate::config::config::ConfigFolderOfItsOwn::take();
+    let snap = crate::config::config::AppConfig {
+        trigger_key: "ctrl".to_string(),
+        trigger_key_enabled: true,
+        ..Default::default()
+    };
+    let menu = unsafe { CreatePopupMenu().unwrap() };
+    assert!(unsafe { menus::populate_context_menu(menu, &snap).is_some() });
+
+    let label_at = |menu, position: u32| {
+        let mut text = [0u16; 160];
+        let written = unsafe { GetMenuStringW(menu, position, Some(&mut text), MF_BYPOSITION) };
+        String::from_utf16_lossy(&text[..written as usize])
+    };
+    let checked_at = |menu, position: u32| {
+        let state = unsafe { GetMenuState(menu, position, MF_BYPOSITION) };
+        state & MFS_CHECKED.0 != 0
+    };
+
+    let mut rows: Vec<(u32, String, bool)> = Vec::new();
+    for position in 0..unsafe { GetMenuItemCount(menu) } as u32 {
+        rows.push((position, label_at(menu, position), checked_at(menu, position)));
+    }
+    for (position, label, checked) in &rows {
+        println!("tray row {position}: {label}{}", if *checked { " [x]" } else { "" });
+    }
+
+    // The three rows it opens on: a hover needs no key, the pin has one, and the trigger is a key
+    // held rather than a key that opens anything — which is why the third row says what holding it
+    // does and where its own submenu is.
+    assert_eq!(rows[0].1, "Hover a file to preview - no key needed");
+    assert!(rows[1].1.starts_with("Pin it with "), "row 1 names the pin key: {}", rows[1].1);
+    assert!(
+        rows[2].1.starts_with("Trigger key Ctrl: hold to stop previews"),
+        "row 2 names the trigger key and what it does: {}",
+        rows[2].1
+    );
+    assert!(
+        rows[2].1.ends_with("see Timing > Trigger Key"),
+        "row 2 says where the key is switched: {}",
+        rows[2].1
+    );
+    assert!(
+        !rows[0].2 && !rows[1].2 && !rows[2].2,
+        "the teaching rows are sentences rather than switches, so none is marked"
+    );
+
+    // The trigger key's own submenu, through `Timing`.
+    let mut timing = None;
+    for position in 0..unsafe { GetMenuItemCount(menu) } as u32 {
+        if label_at(menu, position) == "Timing" {
+            timing = Some(unsafe { GetSubMenu(menu, position as i32) });
+            break;
+        }
+    }
+    let timing = timing.expect("the tray has a Timing submenu");
+
+    let mut trigger = None;
+    for position in 0..unsafe { GetMenuItemCount(timing) } as u32 {
+        if label_at(timing, position).starts_with("Trigger Key (") {
+            trigger = Some(unsafe { GetSubMenu(timing, position as i32) });
+            break;
+        }
+    }
+    let trigger = trigger.expect("Timing carries the trigger key's own submenu");
+
+    let mut keys: Vec<(String, bool)> = Vec::new();
+    for position in 0..unsafe { GetMenuItemCount(trigger) } as u32 {
+        let label = label_at(trigger, position);
+        let checked = checked_at(trigger, position);
+        println!("trigger row {position}: {label}{}", if checked { " [x]" } else { "" });
+        if matches!(label.as_str(), "Alt" | "Ctrl" | "Shift") {
+            keys.push((label, checked));
+        }
+    }
+
+    assert_eq!(
+        keys.iter().map(|(label, _)| label.as_str()).collect::<Vec<_>>(),
+        vec!["Alt", "Ctrl", "Shift"],
+        "the submenu offers the three modifiers as one run"
+    );
+    assert_eq!(
+        keys.iter().filter(|(_, checked)| *checked).map(|(label, _)| label.as_str()).collect::<Vec<_>>(),
+        vec!["Ctrl"],
+        "only the modifier the setting holds is marked"
+    );
+
+    let _ = unsafe { DestroyMenu(menu) };
+}
+
 /// The `System` submenu, row by row, as it is drawn: the update checks, a rule, where this app
 /// stands in the machine, a rule, the look, a rule, and the configuration's own rows.
 ///

@@ -245,6 +245,11 @@ define_tray_ids! {
     ID_TRAY_TRIGGER_ENABLE : 1,
     ID_TRAY_TRIGGER_ENABLED : 1,
     ID_TRAY_TRIGGER_AFFECT_PIN : 1,
+    // Which modifier the trigger watches, as one radio run (kept adjacent for
+    // `CheckMenuRadioItem`, which marks a range rather than an item).
+    ID_TRAY_TRIGGER_KEY_ALT : 1,
+    ID_TRAY_TRIGGER_KEY_CTRL : 1,
+    ID_TRAY_TRIGGER_KEY_SHIFT : 1,
     ID_TRAY_PRIORITIZE_KEYBOARD : 1,
     ID_TRAY_POSITION_FOLLOW : 1,
     ID_TRAY_POSITION_BEST : 1,

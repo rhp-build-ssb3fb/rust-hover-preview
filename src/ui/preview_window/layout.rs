@@ -726,7 +726,7 @@ pub(super) fn hover_load_target(
     painted: bool,
     bypass_placement: bool,
 ) -> (u32, u32, PreviewScale) {
-    if bypass_placement {
+    let (width, height, scale) = if bypass_placement {
         (
             layout.preview_w,
             layout.preview_h,
@@ -736,7 +736,23 @@ pub(super) fn hover_load_target(
         (layout.preview_w, layout.preview_h, preview_scale)
     } else {
         (layout.max_width, layout.max_height, preview_scale)
-    }
+    };
+    let (width, height) = the_card_fits(width, height);
+    (width, height, scale)
+}
+
+/// The box a page is fitted to, taken down to what the card around it leaves.
+///
+/// **The window a hover is drawn in is the card, not the page**: the page plus a margin on every side
+/// and a caption line under it (see `paint::card_size_for`). A page fitted to the whole of the box the
+/// layout planned is therefore a card that reaches past it by exactly those pixels, and on a card
+/// fitted to the edge of the display that is a preview off the edge of the screen. So the fit is made
+/// for the card, and the page is what is left of it.
+pub(super) fn the_card_fits(width: u32, height: u32) -> (u32, u32) {
+    (
+        width.saturating_sub(2 * super::paint::CARD_INSET_PIXELS),
+        height.saturating_sub(super::paint::CARD_INSET_PIXELS + super::paint::CARD_CAPTION_PIXELS),
+    )
 }
 
 /// Compute preview layout for keyboard hover (relative to the focused item's box)

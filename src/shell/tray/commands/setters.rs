@@ -47,6 +47,19 @@ use crate::{app::startup, CONFIG};
 /// What the trigger key does is a setting rather than a view of one, so the preview
 /// on screen is rebuilt: in disable mode a held key is what keeps previews away, and
 /// switching to enable mode while it is held should show one.
+/// Which modifier the trigger key watches, by the name the ini spells it with.
+///
+/// The key itself is read where a preview is decided, so what a change owes the screen is a repaint:
+/// a hand holding the old key on the frame this lands is answered by the next one.
+pub(in super::super) fn set_trigger_key(key: &str) {
+    publish_config_change(
+        |config| {
+            config.trigger_key = key.to_string();
+        },
+        &[PreviewMessage::Refresh],
+    );
+}
+
 pub(in super::super) fn set_trigger_key_mode(mode: TriggerKeyMode) {
     publish_config_change(
         |config| {

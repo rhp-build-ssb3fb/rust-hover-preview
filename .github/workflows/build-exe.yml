@@ -220,3 +220,5 @@ jobs:
 # rebuild trigger 2026-12-14 e: the card carries the page and its caption
 
 # rebuild trigger 2026-12-14 f: the caption is drawn with the run painter
+
+# rebuild trigger 2026-12-14 g: the caption band is opaque

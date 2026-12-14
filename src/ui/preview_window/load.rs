@@ -1292,6 +1292,13 @@ fn main() {
                 glyphs > 40,
                 "{name} carries a caption line: {glyphs} pixels of it are not the card's colour"
             );
+            // The band is opaque on the card: a caption line drawn over a hole in the card would be
+            // a foot the desktop shows through (see `draw_card_caption`).
+            let clear = (band_top..card_height as usize)
+                .flat_map(|row| (0..card_width as usize).map(move |x| (row, x)))
+                .filter(|(row, x)| pixels[row * stride + x * 4 + 3] != 255)
+                .count();
+            assert!(clear == 0, "{name} has {clear} see-through pixels in its caption band");
             image::save_buffer(
                 shots.join(name),
                 &rgba_of_pixels(&pixels),

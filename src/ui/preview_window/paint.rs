@@ -1875,6 +1875,18 @@ fn draw_card_caption(out: &mut [u8], card_width: u32, card_height: u32, surface:
         let mut painter = crate::text::text_paint::RunPainter::new(band, 1.0);
         painter.draw(&text, CARD_INSET_PIXELS as i32, rect, &style, ink, surface);
 
+        // **The band is opaque, and GDI does not leave it that way.** A run is drawn with
+        // `ETO_OPAQUE`, which writes the rectangle's four bytes per pixel with the alpha byte zeroed:
+        // a band carried onto the card as it comes back would be a caption line over a hole, and the
+        // desktop would show through the foot of the card. So the coverage is put back where the
+        // band's own drawing wrote over it.
+        unsafe {
+            let pixels = std::slice::from_raw_parts_mut(band.bits(), length);
+            for at in (3..length).step_by(4) {
+                pixels[at] = 255;
+            }
+        }
+
         let stride = card_width as usize * 4;
         let top = (card_height - CARD_CAPTION_PIXELS) as usize;
         let source = unsafe { std::slice::from_raw_parts(band.bits(), length) };

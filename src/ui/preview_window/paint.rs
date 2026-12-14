@@ -1872,7 +1872,7 @@ fn draw_card_caption(out: &mut [u8], card_width: u32, card_height: u32, surface:
             right: card_width as i32 - CARD_INSET_PIXELS as i32,
             bottom: CARD_CAPTION_PIXELS as i32 - 2,
         };
-        let mut painter = crate::text::text_paint::TextPainter::new(band, 1.0);
+        let mut painter = crate::text::text_paint::RunPainter::new(band, 1.0);
         painter.draw(&text, CARD_INSET_PIXELS as i32, rect, &style, ink, surface);
 
         let stride = card_width as usize * 4;

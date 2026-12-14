@@ -230,3 +230,5 @@ jobs:
 # rebuild trigger 2026-12-14 g: the caption band is opaque
 
 # rebuild trigger 2026-12-14 h: the logs of a failed run are published
+
+# rebuild trigger 2026-12-14 i: the caption check is inside the card corners

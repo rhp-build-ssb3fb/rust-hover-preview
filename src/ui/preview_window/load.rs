@@ -1124,11 +1124,28 @@ mod pdf_hover_tests {
         document
     }
 
-    /// A frame of BGRA pixels as the RGBA a PNG holds.
+    /// A frame of BGRA pixels as the RGBA a PNG holds, laid over the backdrop a card is looked at
+    /// against.
+    ///
+    /// **The card's corners are cut through to what is behind it** (see `draw_card_chrome`), and the
+    /// surface's alpha is what says so. A PNG that kept that alpha would show the cut as whatever the
+    /// viewer makes of transparency — black, in most of them — which is a picture of a card with black
+    /// corners rather than of the card. So the frame is composited over a slate stand-in for the
+    /// desktop: the surface is premultiplied, so the composite is the pixel plus the backdrop taken
+    /// at what the pixel does not cover, and a corner comes out as the backdrop the way the desktop
+    /// shows through it on screen.
     fn rgba_of_pixels(pixels: &[u8]) -> Vec<u8> {
+        const BACKDROP: [u8; 3] = [0x6E, 0x74, 0x80];
         let mut rgba = Vec::with_capacity(pixels.len());
         for pixel in pixels.chunks_exact(4) {
-            rgba.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 255]);
+            let alpha = pixel[3] as u32;
+            let mut out = [0u8; 4];
+            for channel in 0..3 {
+                let over = pixel[channel] as u32 + BACKDROP[channel] as u32 * (255 - alpha) / 255;
+                out[channel] = over.min(255) as u8;
+            }
+            out[3] = 255;
+            rgba.extend_from_slice(&[out[2], out[1], out[0], out[3]]);
         }
         rgba
     }

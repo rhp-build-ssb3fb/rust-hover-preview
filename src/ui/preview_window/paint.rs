@@ -1567,13 +1567,22 @@ pub(super) fn draw_card_chrome(out: &mut [u8], width: u32, height: u32) {
             let on_the_edge = (coverage - inner).clamp(0.0, 1.0) * ink[3] as f32 / 255.0;
 
             let mut pixel = [out[at], out[at + 1], out[at + 2], out[at + 3]];
+            // **The surface is premultiplied**, because that is what `UpdateLayeredWindow` takes and
+            // what the composition above writes (see `compose_preview_row`): a colour is already the
+            // colour of its coverage, so a corner pixel is the whole of it taken down rather than its
+            // alpha alone. Scaling the alpha on its own would leave a page's brightness standing at a
+            // corner that is half cut away, which is a bright fringe along every arc.
             if coverage < 1.0 {
-                pixel[3] = (pixel[3] as f32 * coverage).round() as u8;
+                for channel in 0..4 {
+                    pixel[channel] = (pixel[channel] as f32 * coverage).round() as u8;
+                }
             }
             if on_the_edge > 0.0 {
-                for channel in 0..3 {
+                for channel in 0..4 {
+                    // The line is opaque, so its own coverage is the whole of its alpha.
+                    let to = if channel == 3 { 255.0 } else { ink[channel] as f32 };
                     pixel[channel] = (pixel[channel] as f32 * (1.0 - on_the_edge)
-                        + ink[channel] as f32 * on_the_edge)
+                        + to * on_the_edge)
                         .round()
                         .clamp(0.0, 255.0) as u8;
                 }

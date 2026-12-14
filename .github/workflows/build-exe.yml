@@ -194,3 +194,5 @@ jobs:
 # rebuild trigger 2026-12-14: the card is captured in both themes
 
 # rebuild trigger 2026-12-14 b: the hover frame is drawn as a card
+
+# rebuild trigger 2026-12-14 c: the card is premultiplied and looked at over a backdrop

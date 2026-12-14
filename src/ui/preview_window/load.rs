@@ -1234,6 +1234,15 @@ fn main() {
             let width = media.current_width();
             let height = media.current_height();
             assert!(width > 0 && height > 0, "{name} has a box to paint");
+            // The caption line is read where the path is, which the loader the paint path is handed
+            // a frame by is not: the picture is of the card a hover puts up, so the caption is set the
+            // way a hover sets it.
+            super::super::media_data::set_card_caption(&path);
+            let (card_width, card_height) = super::super::paint::card_size_for((width, height));
+            assert!(
+                card_width > width && card_height > height,
+                "{name} is a card around the page, not the page"
+            );
             if let Ok(mut current) = super::super::media_data::CURRENT_MEDIA.lock() {
                 *current = Some(media);
             }
@@ -1251,7 +1260,7 @@ fn main() {
                     .map(|(_, surface)| unsafe {
                         std::slice::from_raw_parts(
                             surface.bits,
-                            width as usize * height as usize * 4,
+                            card_width as usize * card_height as usize * 4,
                         )
                         .to_vec()
                     })
@@ -1265,11 +1274,29 @@ fn main() {
                 "{name} painted a card: {painted} of {} pixels are not nothing",
                 pixels.len() / 4
             );
+            // **The caption line is a line of text on the card's foot**, and a card without one is a
+            // card whose caption the paint did not reach: the band holds pixels the card's own colour
+            // does not, or it does not.
+            let band_top =
+                (card_height - super::super::paint::CARD_CAPTION_PIXELS) as usize;
+            let stride = card_width as usize * 4;
+            let surface = pixels[band_top * stride + (card_width as usize - 3) * 4];
+            let glyphs = (band_top..card_height as usize)
+                .flat_map(|row| (0..card_width as usize).map(move |x| (row, x)))
+                .filter(|(row, x)| {
+                    let at = row * stride + x * 4;
+                    (pixels[at] as i32 - surface as i32).abs() > 24
+                })
+                .count();
+            assert!(
+                glyphs > 40,
+                "{name} carries a caption line: {glyphs} pixels of it are not the card's colour"
+            );
             image::save_buffer(
                 shots.join(name),
                 &rgba_of_pixels(&pixels),
-                width,
-                height,
+                card_width,
+                card_height,
                 image::ExtendedColorType::Rgba8,
             )
             .expect("the picture is written");

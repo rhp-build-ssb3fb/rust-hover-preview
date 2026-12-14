@@ -47,6 +47,11 @@ pub(super) fn load_media(
         return None;
     }
 
+    // **The card's caption line is the file's own name and size**, and the path is here: the paint
+    // path is handed a frame and knows nothing about which file it came from (see
+    // `media_data::card_caption`).
+    super::media_data::set_card_caption(path);
+
     // Every loader below reads the file's bytes, so a file whose content is still
     // in the cloud is answered here rather than after a download the user never
     // asked for. The hook refuses these too; this is the boundary that reads, so

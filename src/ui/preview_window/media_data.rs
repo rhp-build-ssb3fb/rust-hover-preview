@@ -5,6 +5,29 @@ use super::*;
 
 pub(super) const VIDEO_GEOMETRY_CACHE_MAX_ENTRIES: usize = 512;
 pub(super) static CURRENT_MEDIA: Lazy<Mutex<Option<MediaData>>> = Lazy::new(|| Mutex::new(None));
+
+/// The file the hover's frame is of, as the card's caption line says it: the name and the size in
+/// bytes. Read where the path is in hand (see `load_media`), because the paint path is handed a
+/// frame and nothing about which file it came from.
+static CARD_CAPTION: Lazy<Mutex<Option<(String, u64)>>> = Lazy::new(|| Mutex::new(None));
+
+/// Remember the file a hover is showing, for the card's caption line.
+pub(super) fn set_card_caption(path: &std::path::Path) {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let bytes = std::fs::metadata(path).map(|facts| facts.len()).unwrap_or(0);
+    if let Ok(mut held) = CARD_CAPTION.lock() {
+        *held = Some((name, bytes));
+    }
+}
+
+/// The file a hover is showing, as the caption line names it.
+pub(super) fn card_caption() -> Option<(String, u64)> {
+    CARD_CAPTION.lock().ok().and_then(|held| held.clone())
+}
+
 /// What a probed geometry is only valid for: the file and the version of it that
 /// was probed, so a video replaced in place is probed again rather than cropped and
 /// sized by the answer about the file it used to be — the same rule every other

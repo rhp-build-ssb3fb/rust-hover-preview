@@ -6,6 +6,9 @@ use super::pin_trace::note_pin_trace;
 use super::*;
 
 thread_local! {
+    /// The band the hover card's caption line is written on: the card's width and the caption's own
+    /// height, because that is all of it that is carried off onto the card (see `draw_card_caption`).
+    static CAPTION_SURFACE: RefCell<Option<DibSurface>> = const { RefCell::new(None) };
     /// The membrane a pinned sound's playlist band is written on: its rows are measured and drawn
     /// through GDI, which needs a device context of its own, and it is the band's own size rather
     /// than the window's because the band is all that is carried off it (see
@@ -75,10 +78,10 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
             return None;
         }
 
-        let width = media.current_width();
-        let height = media.current_height();
-        let expected_size = width as usize * height as usize * 4;
-        if width == 0 || height == 0 || media.current_pixels().len() < expected_size {
+        let page_width = media.current_width();
+        let page_height = media.current_height();
+        let page_size = page_width as usize * page_height as usize * 4;
+        if page_width == 0 || page_height == 0 || media.current_pixels().len() < page_size {
             return None;
         }
 
@@ -89,22 +92,68 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
         // the one it keeps for the picture a design document is previewed from, each a
         // setting of its own for the reason `dds_image` gives. A document is composited by
         // the engine, over the backdrop of its own, and none of them reaches here.
+        // **The card is larger than the page.** A hover used to be the page and nothing else, so the
+        // window and the page were one size. It is a card the page sits on now, with a margin around
+        // it and a caption line under it (see `card_size_for`), and the window is the card's size
+        // while the page is composed into the box the card leaves for it. The spinner is the
+        // exception: it is an arc over the desktop in a frame that is transparent on purpose, so it
+        // is painted at the page's own size and given no card at all.
+        let loading = media.should_draw_streaming_overlay();
+        let (width, height) = if loading {
+            (page_width, page_height)
+        } else {
+            card_size_for((page_width, page_height))
+        };
+        let card_size = width as usize * height as usize * 4;
+
         let background = preview_background(media.media_type);
         let bits = ensure_layered_surface(hwnd.0 as isize, width, height)?;
-        let out = unsafe { std::slice::from_raw_parts_mut(bits, expected_size) };
+        let out = unsafe { std::slice::from_raw_parts_mut(bits, card_size) };
 
         // The frame is composed once, and the spinner — where there is one — is drawn over
         // what came out rather than into a copy of the frame that has to be composed again:
         // what is copied is the box the arc sits in, a few thousand pixels of it, and what is
         // composed back is that same box (see `OVERLAY_SCRATCH`).
-        compose_preview_pixels_into(
-            media.current_pixels(),
-            width,
-            height,
-            background,
-            media.current_frame_is_opaque(),
-            out,
-        );
+        if loading {
+            compose_preview_pixels_into(
+                media.current_pixels(),
+                page_width,
+                page_height,
+                background,
+                media.current_frame_is_opaque(),
+                out,
+            );
+        } else {
+            // The card's own surface first, then the page laid on it: a card is a thing the page is
+            // on rather than the page itself, which is what the margin is for.
+            let surface = card_surface_colour(media.current_pixels());
+            fill_card_surface(out, width, height, surface);
+            compose_preview_pixels_into_band(
+                media.current_pixels(),
+                page_width,
+                page_height,
+                background,
+                media.current_frame_is_opaque(),
+                BandTarget {
+                    out: &mut out[..],
+                    width,
+                    origin_y: CARD_INSET_PIXELS,
+                    height: page_height,
+                    frame: (
+                        CARD_INSET_PIXELS as i32,
+                        CARD_INSET_PIXELS as i32,
+                        page_width as i32,
+                        page_height as i32,
+                    ),
+                    exact: (
+                        CARD_INSET_PIXELS as f32,
+                        CARD_INSET_PIXELS as f32,
+                        page_width as f32,
+                        page_height as f32,
+                    ),
+                },
+            );
+        }
 
         if media.should_draw_streaming_overlay() {
             let elapsed = media
@@ -128,26 +177,29 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
         // reaching the two settings without a trip to the tray (see `hover_band`). They are drawn
         // into the composed frame rather than into a window of their own, so the press that reaches
         // them reaches the page's window — the one the pointer is already in.
-        if media.media_type == MediaType::Pdf && !pinned() {
-            super::hover_band::draw(
-                out,
-                width as i32,
-                height as i32,
-                crate::engines::pdf_viewer::pdf_two_page(),
-                crate::engines::pdf_viewer::pdf_right_to_left(),
-            );
-        }
+        if !loading {
+            // A document's two marks are drawn against the page's own edges, so they are drawn on the
+            // page rather than on the card: the band's boxes are worked out from the frame it is
+            // given, and the card's frame is the page's plus a margin and a caption.
+            if media.media_type == MediaType::Pdf && !pinned() {
+                let mut marks = page_box_of(out, width, (page_width, page_height));
+                super::hover_band::draw(
+                    &mut marks,
+                    page_width as i32,
+                    page_height as i32,
+                    crate::engines::pdf_viewer::pdf_two_page(),
+                    crate::engines::pdf_viewer::pdf_right_to_left(),
+                );
+                put_page_box_into(out, width, (page_width, page_height), &marks);
+            }
 
-        // **The frame is the card.** A hover used to be the page and nothing else: the pixels of a
-        // document ran to the frame's four edges with no corner, no edge line and no depth, so what
-        // stood over the file manager was a raw page rather than a card laid over it. The chrome is
-        // drawn last, over the page and over the band, so every kind of media gets the same card
-        // (see `draw_card_chrome`).
-        // The spinner's own frame is an arc over the desktop, and the square it sits in is
-        // transparent on purpose (see the backdrop note above): an edge drawn around that square
-        // would be a rectangle standing over the list while the file is read, so the card is drawn
-        // on the frames that carry a page and not on the one that carries an arc.
-        if !media.should_draw_streaming_overlay() {
+            // **The card's chrome goes over everything**: the page, the marks and the caption line.
+            // A hover used to be the page and nothing else, so what stood over the file manager was
+            // a raw page rather than a card laid over it (see `draw_card_chrome`). The spinner's own
+            // frame is an arc over the desktop, and the square it sits in is transparent on purpose
+            // (see the backdrop note above): an edge drawn around that square would be a rectangle
+            // standing over the list while the file is read, which is why no card is drawn there.
+            draw_card_caption(out, width, height, card_surface_colour(media.current_pixels()));
             draw_card_chrome(out, width, height);
         }
 
@@ -1635,6 +1687,206 @@ fn card_edge_ink(out: &[u8], width: u32, height: u32) -> [u8; 4] {
         // A light card: a dark line, lighter than the ink a page's text is set in.
         [24, 24, 28, 46]
     }
+}
+
+/// How far the page sits inside the card, in pixels of the card: the margin that makes the page a
+/// sheet laid on a card rather than the card itself.
+pub(super) const CARD_INSET_PIXELS: u32 = 10;
+
+/// The band at the card's foot that carries the file's name and its size.
+pub(super) const CARD_CAPTION_PIXELS: u32 = 34;
+
+/// The narrowest card that carries a caption. Below it the caption is a name cut to nothing, and a
+/// small hover is better as the page with its chrome than as a card with a clipped line in it.
+const CARD_CAPTION_MIN_WIDTH: u32 = 260;
+
+/// The face the caption line is set in, the same one the pin's own caption is set in.
+const CARD_CAPTION_FACE: &str = "Segoe UI";
+
+/// The card a page of this size is drawn on: a margin on every side and a caption's band at the
+/// foot. A page with no size has no card.
+pub(super) fn card_size_for(page: (u32, u32)) -> (u32, u32) {
+    let (width, height) = page;
+    if width == 0 || height == 0 {
+        return (width, height);
+    }
+    (
+        width + 2 * CARD_INSET_PIXELS,
+        CARD_INSET_PIXELS + height + CARD_CAPTION_PIXELS,
+    )
+}
+
+/// The colour the card is, taken from the page it carries: a light page is on a card a shade darker
+/// than it, a dark page on one a shade lighter. That difference is what makes the page read as a
+/// sheet laid on the card rather than as a picture printed on it, and taking it from the page means
+/// it holds for a picture and a PDF as well as for a page of text.
+fn card_surface_colour(page: &[u8]) -> [u8; 3] {
+    let mean = mean_luminance_of_page(page);
+    if mean >= 140.0 {
+        let level = (mean - 14.0).clamp(210.0, 244.0) as u8;
+        [level.saturating_sub(2), level.saturating_sub(1), level]
+    } else {
+        let level = (mean + 12.0).clamp(16.0, 64.0) as u8;
+        [level, level, level.saturating_add(4)]
+    }
+}
+
+/// The average lightness of a frame of BGRA pixels, sampled rather than walked: the colour a card is
+/// and the ink its edge is drawn in are both this number, and neither is worth a pass over every
+/// pixel of a 4K frame.
+fn mean_luminance_of_page(pixels: &[u8]) -> f32 {
+    let mut sum = 0.0f64;
+    let mut taken = 0u64;
+    for pixel in pixels.chunks_exact(4).step_by(11) {
+        let luminance =
+            0.0722 * pixel[0] as f32 + 0.7152 * pixel[1] as f32 + 0.2126 * pixel[2] as f32;
+        sum += luminance as f64;
+        taken += 1;
+    }
+    if taken == 0 {
+        0.0
+    } else {
+        (sum / taken as f64) as f32
+    }
+}
+
+/// Fill the whole card with its own surface colour, opaque: what the page, the margin and the
+/// caption's band all stand on.
+fn fill_card_surface(out: &mut [u8], width: u32, height: u32, surface: [u8; 3]) {
+    let length = width as usize * height as usize * 4;
+    if out.len() < length {
+        return;
+    }
+    let pixel = [surface[2], surface[1], surface[0], 255];
+    for at in (0..length).step_by(4) {
+        out[at..at + 4].copy_from_slice(&pixel);
+    }
+}
+
+/// The page's own pixels, copied out of the card: what a document's marks are drawn on, because they
+/// are drawn against the page's edges rather than against the card's.
+fn page_box_of(out: &[u8], card_width: u32, page: (u32, u32)) -> Vec<u8> {
+    let (page_width, page_height) = page;
+    let mut page_box = Vec::with_capacity(page_width as usize * page_height as usize * 4);
+    let card_row = card_width as usize * 4;
+    let page_row = page_width as usize * 4;
+    for row in 0..page_height as usize {
+        let start = (CARD_INSET_PIXELS as usize + row) * card_row + CARD_INSET_PIXELS as usize * 4;
+        let end = start + page_row;
+        if end > out.len() {
+            break;
+        }
+        page_box.extend_from_slice(&out[start..end]);
+    }
+    page_box
+}
+
+/// Put the page back where it came from, once the marks have been drawn on it.
+fn put_page_box_into(out: &mut [u8], card_width: u32, page: (u32, u32), page_box: &[u8]) {
+    let (page_width, page_height) = page;
+    let card_row = card_width as usize * 4;
+    let page_row = page_width as usize * 4;
+    for row in 0..page_height as usize {
+        let start = (CARD_INSET_PIXELS as usize + row) * card_row + CARD_INSET_PIXELS as usize * 4;
+        let end = start + page_row;
+        let from = row * page_row;
+        if end > out.len() || from + page_row > page_box.len() {
+            break;
+        }
+        out[start..end].copy_from_slice(&page_box[from..from + page_row]);
+    }
+}
+
+/// How a file's size reads on the card's caption line.
+fn human_size(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
+    let size = bytes as f64;
+    if size >= GB {
+        format!("{:.1} GB", size / GB)
+    } else if size >= MB {
+        format!("{:.1} MB", size / MB)
+    } else if size >= KB {
+        format!("{:.0} KB", size / KB)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+/// The caption line at the card's foot: the name of the file this frame is of, and its size.
+///
+/// It is drawn on a band of its own and carried onto the card row for row, rather than drawn into the
+/// card's surface directly, because the app's text is painted through a `DibSurface` and the card's
+/// surface is the layered one `UpdateLayeredWindow` reads (see `pin_playlist::paint_the_band`, which
+/// carries a band the same way). The band is opaque, so what lands on the card is the caption over
+/// the card's own colour.
+fn draw_card_caption(out: &mut [u8], card_width: u32, card_height: u32, surface: [u8; 3]) {
+    if card_width < CARD_CAPTION_MIN_WIDTH || card_height <= CARD_INSET_PIXELS + CARD_CAPTION_PIXELS {
+        return;
+    }
+    let Some((name, bytes)) = super::media_data::card_caption() else {
+        return;
+    };
+    let text = format!("{name}   ·   {}", human_size(bytes));
+    let ink = if surface[0] > 140 {
+        [40, 42, 48]
+    } else {
+        [206, 210, 218]
+    };
+
+    CAPTION_SURFACE.with(|cell| {
+        let mut held = cell.borrow_mut();
+        let fits = held
+            .as_ref()
+            .is_some_and(|band| band.width == card_width && band.height == CARD_CAPTION_PIXELS);
+        if !fits {
+            *held = DibSurface::create(card_width, CARD_CAPTION_PIXELS);
+        }
+        let Some(band) = held.as_ref() else {
+            return;
+        };
+
+        let length = card_width as usize * CARD_CAPTION_PIXELS as usize * 4;
+        unsafe {
+            let pixels = std::slice::from_raw_parts_mut(band.bits(), length);
+            let fill = [surface[2], surface[1], surface[0], 255];
+            for at in (0..length).step_by(4) {
+                pixels[at..at + 4].copy_from_slice(&fill);
+            }
+        }
+
+        let style = crate::text::text_paint::TextStyle {
+            foreground: ink,
+            background: None,
+            bold: false,
+            italic: false,
+            underline: false,
+            strike: false,
+            level: crate::text::text_paint::BODY_LEVEL,
+            face: CARD_CAPTION_FACE,
+        };
+        let rect = RECT {
+            left: CARD_INSET_PIXELS as i32,
+            top: 2,
+            right: card_width as i32 - CARD_INSET_PIXELS as i32,
+            bottom: CARD_CAPTION_PIXELS as i32 - 2,
+        };
+        let mut painter = crate::text::text_paint::TextPainter::new(band, 1.0);
+        painter.draw(&text, CARD_INSET_PIXELS as i32, rect, &style, ink, surface);
+
+        let stride = card_width as usize * 4;
+        let top = (card_height - CARD_CAPTION_PIXELS) as usize;
+        let source = unsafe { std::slice::from_raw_parts(band.bits(), length) };
+        for row in 0..CARD_CAPTION_PIXELS as usize {
+            let from = row * stride;
+            let to = (top + row) * stride;
+            if to + stride > out.len() {
+                break;
+            }
+            out[to..to + stride].copy_from_slice(&source[from..from + stride]);
+        }
+    });
 }
 
 /// `compose_preview_pixels_into` for a frame that is not the whole surface: the frame is

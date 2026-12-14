@@ -73,6 +73,12 @@ jobs:
       - name: Measure the PDF hover and draw its page
         run: cargo test --release pdf_hover -- --nocapture 2>&1 | Tee-Object hover.log
         shell: pwsh
+      # the card the user actually sees, painted by the app's real paint entry into its layered
+      # surface and read back out of it: one picture per bundled theme, so a change to how the card
+      # looks can be looked at instead of argued about.
+      - name: Capture the hover card in both themes
+        run: cargo test --release the_hover_card -- --nocapture 2>&1 | Tee-Object card.log
+        shell: pwsh
       # a .docx built in the test, read, edited, written back and read again, so the Word side is
       # proved on the runner instead of assumed here.
       - name: Edit a Word document and read it back
@@ -184,3 +190,5 @@ jobs:
 # rebuild trigger 2026-12-12 c: a path element taught once per program
 
 # rebuild trigger 2026-12-12 d: a path line is only read over the item it belongs to
+
+# rebuild trigger 2026-12-14: the card is captured in both themes

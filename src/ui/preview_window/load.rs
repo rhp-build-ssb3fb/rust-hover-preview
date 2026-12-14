@@ -936,7 +936,9 @@ mod pdf_hover_tests {
     /// time — which is the whole of the change, said in numbers rather than by inspection.
     #[test]
     fn pdf_hover_is_a_lookup_after_the_first_draw() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
         pdf_preview::initialize_apartment();
 
         let folder = std::env::temp_dir().join("rust-hover-preview-pdf-instant");
@@ -947,13 +949,15 @@ mod pdf_hover_tests {
         let (room_width, room_height) = (1400, 1000);
 
         let started = Instant::now();
-        let cold_media = load_pdf_first_page(&path, room_width, room_height, PreviewScale::FitToScreen)
-            .expect("the first page of the document");
+        let cold_media =
+            load_pdf_first_page(&path, room_width, room_height, PreviewScale::FitToScreen)
+                .expect("the first page of the document");
         let cold = started.elapsed();
 
         let started = Instant::now();
-        let warm_media = load_pdf_first_page(&path, room_width, room_height, PreviewScale::FitToScreen)
-            .expect("the same page, handed back");
+        let warm_media =
+            load_pdf_first_page(&path, room_width, room_height, PreviewScale::FitToScreen)
+                .expect("the same page, handed back");
         let warm = started.elapsed();
 
         println!("PDF hover, first ask of the file: {cold:?}");
@@ -993,7 +997,10 @@ mod pdf_hover_tests {
         )
         .expect("a picture of the page");
 
-        println!("PDF hover, the frame the second ask drew: {}", shot.display());
+        println!(
+            "PDF hover, the frame the second ask drew: {}",
+            shot.display()
+        );
     }
 
     /// **A hover's page box is measured on a thread that can read it.**
@@ -1018,10 +1025,7 @@ mod pdf_hover_tests {
         let started = Instant::now();
         assert_eq!(
             super::super::dimensions::pdf_page_box(&path),
-            Some((
-                office_preview::WAITING_BOX,
-                office_preview::WAITING_BOX
-            )),
+            Some((office_preview::WAITING_BOX, office_preview::WAITING_BOX)),
             "a file nothing has measured yet is the wait for its box"
         );
 
@@ -1073,13 +1077,13 @@ mod pdf_hover_tests {
         }
 
         let font_number = 3 + 2 * pages;
-        let kids: String = (0..pages).map(|index| format!("{} 0 R ", 3 + 2 * index)).collect();
+        let kids: String = (0..pages)
+            .map(|index| format!("{} 0 R ", 3 + 2 * index))
+            .collect();
 
         let mut objects: Vec<String> = Vec::new();
         objects.push("<< /Type /Catalog /Pages 2 0 R >>".to_string());
-        objects.push(format!(
-            "<< /Type /Pages /Kids [{kids}] /Count {pages} >>"
-        ));
+        objects.push(format!("<< /Type /Pages /Kids [{kids}] /Count {pages} >>"));
         for index in 0..pages {
             objects.push(format!(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 \
@@ -1136,17 +1140,141 @@ mod pdf_hover_tests {
     /// them are captured — the single page a hover shows, and the same document as a two-page spread
     /// read right to left, which is what the pin's band shows with the row on — so the pictures are of
     /// the feature rather than of a test's own drawing.
+    /// The hover's own card, painted by the app's real paint entry and read back out of the layered
+    /// surface it composed, in both bundled themes.
+    ///
+    /// The window handle is only the key the surface is kept under: `ensure_layered_surface` makes a
+    /// DIB for a handle, and `render_layered_preview_at` composes the whole frame into it before any
+    /// window is asked to show anything — which is what makes a card lookable at on a runner with no
+    /// hand on the mouse.
+    #[test]
+    fn the_hover_card_is_captured_in_both_themes() {
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+
+        let folder = std::env::temp_dir().join("rust-hover-preview-windows");
+        std::fs::create_dir_all(&folder).expect("a folder to write the source into");
+        let path = folder.join("card-fixture.rs");
+        std::fs::write(
+            &path,
+            r#"//! A fixture for the card's own picture.
+//!
+//! Every kind of token the highlighter paints, so the card is a picture of a page
+//! rather than of a blank box.
+
+use std::collections::HashMap;
+
+pub struct Greeting {
+    pub name: String,
+    pub times: u32,
+}
+
+impl Greeting {
+    pub fn new(name: &str) -> Self {
+        Self { name: name.to_string(), times: 1 }
+    }
+
+    pub fn say(&self) -> String {
+        let mut line = String::from("hello, ");
+        line.push_str(&self.name);
+        line.push('!');
+        line
+    }
+}
+
+fn main() {
+    let mut seen: HashMap<String, u32> = HashMap::new();
+    for word in ["alpha", "beta", 42.to_string().as_str()] {
+        let greeting = Greeting::new(word);
+        *seen.entry(word.to_string()).or_insert(0) += 1;
+        println!("{} {}", greeting.say(), 0xff_u8 as char);
+    }
+    // A comment that is long enough to wrap the line and show the layout's own margin.
+    assert!(seen.len() == 3, "three words were counted, not {}", seen.len());
+}
+"#,
+        )
+        .expect("a source file to hover");
+
+        let shots = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("preview-shots");
+        std::fs::create_dir_all(&shots).expect("a folder to write the pictures into");
+
+        for (name, theme, key) in [
+            ("card-light.png", TextTheme::Light, 0x5A17_0001isize),
+            ("card-dark.png", TextTheme::Dark, 0x5A17_0002isize),
+        ] {
+            let options = TextPreviewOptions {
+                theme,
+                markdown_mode: MarkdownMode::Rendered,
+                font_scale_percent: 125,
+                full_mode: false,
+            };
+            let media =
+                load_text_preview(&path, 900, 620, 96, options).expect("the page a hover shows");
+            let width = media.current_width();
+            let height = media.current_height();
+            assert!(width > 0 && height > 0, "{name} has a box to paint");
+            if let Ok(mut current) = super::super::media_data::CURRENT_MEDIA.lock() {
+                *current = Some(media);
+            }
+            unsafe {
+                super::super::paint::render_layered_preview_at(
+                    HWND(key as *mut core::ffi::c_void),
+                    0,
+                    0,
+                )
+            };
+            let pixels = super::super::surfaces::LAYERED_SURFACES.with(|cell| {
+                cell.borrow()
+                    .iter()
+                    .find(|(held, _)| *held == key)
+                    .map(|(_, surface)| unsafe {
+                        std::slice::from_raw_parts(
+                            surface.bits,
+                            width as usize * height as usize * 4,
+                        )
+                        .to_vec()
+                    })
+            });
+            let pixels = pixels.expect("the surface the card was composed into");
+            // A card that painted nothing is nothing everywhere, and that is not a card worth
+            // looking at: a quarter of it has to be something before it is saved.
+            let painted = pixels.chunks_exact(4).filter(|pixel| pixel[3] > 0).count();
+            assert!(
+                painted > pixels.len() / 4 / 4,
+                "{name} painted a card: {painted} of {} pixels are not nothing",
+                pixels.len() / 4
+            );
+            image::save_buffer(
+                shots.join(name),
+                &rgba_of_pixels(&pixels),
+                width,
+                height,
+                image::ExtendedColorType::Rgba8,
+            )
+            .expect("the picture is written");
+        }
+        if let Ok(mut current) = super::super::media_data::CURRENT_MEDIA.lock() {
+            *current = None;
+        }
+    }
+
     #[test]
     fn pdf_hover_and_a_right_to_left_spread_are_captured_in_windows() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
         use windows::core::w;
         use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
         use windows::Win32::Graphics::Gdi::{BitBlt, HDC, SRCCOPY};
         use windows::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows::Win32::UI::WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, ShowWindow,
-            SW_SHOWNOACTIVATE, WM_ERASEBKGND, WM_PRINT, WM_PRINTCLIENT, WNDCLASSEXW,
-            WINDOW_EX_STYLE, WS_POPUP,
+            SW_SHOWNOACTIVATE, WINDOW_EX_STYLE, WM_ERASEBKGND, WM_PRINT, WM_PRINTCLIENT,
+            WNDCLASSEXW, WS_POPUP,
         };
 
         // The frame the window is painted with: the surface the app's own composition wrote into,
@@ -1312,8 +1440,9 @@ mod pdf_hover_tests {
             config.pdf_right_to_left = false;
         }
 
-        let spread_left_to_right = load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
-            .expect("the spread a pinned document shows left to right");
+        let spread_left_to_right =
+            load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
+                .expect("the spread a pinned document shows left to right");
 
         if let Ok(mut config) = crate::CONFIG.lock() {
             config.pdf_two_page = false;
@@ -1492,13 +1621,8 @@ mod pdf_hover_tests {
             false,
             false,
         );
-        let (width, height) = capture(
-            &off,
-            second.width,
-            second.height,
-            "pdf-hover-marks-off.png",
-        )
-        .expect("a window of the page with its marks");
+        let (width, height) = capture(&off, second.width, second.height, "pdf-hover-marks-off.png")
+            .expect("a window of the page with its marks");
         println!(
             "PDF hover marks, both off: {width} by {height}, {}",
             shots.join("pdf-hover-marks-off.png").display()
@@ -1552,13 +1676,8 @@ mod pdf_hover_tests {
             lit != off,
             "a mark that is on is not the same picture as one that is off"
         );
-        let (width, height) = capture(
-            &lit,
-            second.width,
-            second.height,
-            "pdf-hover-marks-on.png",
-        )
-        .expect("a window of the page with its mark lit");
+        let (width, height) = capture(&lit, second.width, second.height, "pdf-hover-marks-on.png")
+            .expect("a window of the page with its mark lit");
         println!(
             "PDF hover marks, Two Page on: {width} by {height}, {}",
             shots.join("pdf-hover-marks-on.png").display()
@@ -1583,7 +1702,9 @@ mod pdf_hover_tests {
     /// not slower than its render, and what is being promised is that the file is not read again.
     #[test]
     fn pdf_hover_page_turn_does_not_open_the_document_again() {
-        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|held| held.into_inner());
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
 
         let folder = std::env::temp_dir().join("rust-hover-preview-pdf-turn");
         std::fs::create_dir_all(&folder).expect("a folder to write the document into");
@@ -1611,5 +1732,4 @@ mod pdf_hover_tests {
         );
         println!("PDF page turn: first spread {cold:?}, next spread {turn:?}");
     }
-
 }

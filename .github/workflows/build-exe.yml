@@ -196,3 +196,5 @@ jobs:
 # rebuild trigger 2026-12-14 b: the hover frame is drawn as a card
 
 # rebuild trigger 2026-12-14 c: the card is premultiplied and looked at over a backdrop
+
+# rebuild trigger 2026-12-14 d: the tray menu says what the two keys do

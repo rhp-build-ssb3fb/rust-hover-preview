@@ -179,6 +179,51 @@ pub(super) unsafe fn populate_context_menu(
     menu: HMENU,
     snap: &crate::config::config::AppConfig,
 ) -> Option<()> {
+    // **The first three rows are the app's own instructions**, and they are greyed because they are
+    // sentences rather than switches: a row that can be pressed and does nothing teaches the wrong
+    // thing. A hover needs no key at all, and the two keys this app does answer are named nowhere
+    // near the top of a menu that opens on "Enable Preview" — the pin's key is written inside a label
+    // that says nothing about keys, and the trigger key's own submenu is two levels down under
+    // `Timing`. So the menu says what a hand does with this app before it says what the app has.
+    let pin_key_display = pin_key_label(snap.pin_key.as_str());
+    let trigger_key = snap.trigger_key.as_str();
+    let mut trigger_key_chars = trigger_key.chars();
+    let trigger_key_display = match trigger_key_chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + trigger_key_chars.as_str(),
+        None => trigger_key.to_string(),
+    };
+    append_labeled_item(
+        menu,
+        MF_STRING | MF_GRAYED,
+        0,
+        "Hover a file to preview - no key needed",
+    );
+    append_labeled_item(
+        menu,
+        MF_STRING | MF_GRAYED,
+        0,
+        &format!("Pin it with {pin_key_display}"),
+    );
+    // What the trigger key does, and where it is switched: it is a key held rather than a key that
+    // opens anything, so the row says what holding it does rather than naming it alone, and it says
+    // where the submenu that holds it is, because `Timing` is not where a hand looks for a key it has
+    // just been told about.
+    let trigger_state = if !snap.trigger_key_enabled {
+        "off"
+    } else {
+        match snap.trigger_key_mode {
+            TriggerKeyMode::Disable => "hold to stop previews",
+            TriggerKeyMode::Enable => "hold to allow previews",
+        }
+    };
+    append_labeled_item(
+        menu,
+        MF_STRING | MF_GRAYED,
+        0,
+        &format!("Trigger key {trigger_key_display}: {trigger_state} - see Timing > Trigger Key"),
+    );
+    let _ = AppendMenuW(menu, MF_SEPARATOR, 0, PCWSTR::null());
+
     // Add "Enable Preview" with checkmark, naming the key that throws the same switch from
     // Explorer so the shortcut is visible where the setting is.
     let preview_enabled = snap.preview_enabled;

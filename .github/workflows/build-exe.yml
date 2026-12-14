@@ -20,24 +20,6 @@ jobs:
           }
           exit $code
         shell: pwsh
-      # **A failed build's own words, put somewhere a hand can read them.** The job's log needs
-      # admin rights to download, so an error in the compiler is invisible from outside; this
-      # publishes the tail of `build.log` as a release asset, which is readable, and does nothing
-      # at all when the build succeeded.
-      - name: Keep the build log when the build fails
-        if: failure()
-        run: |
-          $tag = "ci-log-$env:GITHUB_RUN_NUMBER"
-          if (Test-Path build.log) {
-            Get-Content build.log -Tail 400 | Out-File -Encoding utf8 build-failure.txt
-          } else {
-            "no build.log was written" | Out-File -Encoding utf8 build-failure.txt
-          }
-          gh release create $tag --title $tag --notes "the build log of a failed run" 2>$null
-          gh release upload $tag build-failure.txt --clobber
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
       # **The exe is one file and needs nothing installed.** The C runtime is linked into it rather
       # than imported (see `.cargo/config.toml`), so what it asks the machine for is Windows itself.
       # This lists the DLLs it imports and fails the build if any of them is the MSVC runtime, which
@@ -221,4 +203,30 @@ jobs:
 
 # rebuild trigger 2026-12-14 f: the caption is drawn with the run painter
 
+      # **A failed run's own words, put somewhere a hand can read them.** The job's log needs admin
+      # rights to download, so an error in the compiler or in a test is invisible from outside; this
+      # publishes the tail of every log the steps wrote as a release asset, and does nothing at all
+      # when the run was green. It stands last for that reason: a failure in any step above it — the
+      # build, the tests, the release — is a failure this one can still speak for.
+      - name: Keep the logs when the run fails
+        if: failure()
+        run: |
+          $tag = "ci-log-$env:GITHUB_RUN_NUMBER"
+          $body = @()
+          foreach ($log in @("build.log", "hover.log", "card.log", "word.log", "door.log")) {
+            if (Test-Path $log) {
+              $body += "=== $log ==="
+              $body += (Get-Content $log -Tail 120)
+            }
+          }
+          if ($body.Count -eq 0) { $body += "no log was written" }
+          $body | Out-File -Encoding utf8 build-failure.txt
+          gh release create $tag --title $tag --notes "the logs of a failed run" 2>$null
+          gh release upload $tag build-failure.txt --clobber
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+
 # rebuild trigger 2026-12-14 g: the caption band is opaque
+
+# rebuild trigger 2026-12-14 h: the logs of a failed run are published

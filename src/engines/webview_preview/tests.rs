@@ -740,7 +740,7 @@ fn a_tests_own_profile_folder_is_never_the_machines() {
     let machine = directories::BaseDirs::new()
         .expect("the machine's folders")
         .data_local_dir()
-        .join("rust-hover-preview")
+        .join(crate::paths::APP_FOLDER_NAME)
         .join("webview");
 
     assert!(

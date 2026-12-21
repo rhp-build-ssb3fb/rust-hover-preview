@@ -426,7 +426,7 @@ fn state_folder() -> Option<PathBuf> {
         None => Some(
             BaseDirs::new()?
                 .data_local_dir()
-                .join("rust-hover-preview")
+                .join(crate::paths::APP_FOLDER_NAME)
                 .join("engines"),
         ),
     }

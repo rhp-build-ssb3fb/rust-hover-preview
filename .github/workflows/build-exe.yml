@@ -240,3 +240,5 @@ jobs:
 # rebuild trigger 2026-12-14 l: the trigger key setter is re-exported
 
 # rebuild trigger 2026-12-20 a: the fork wears a green dot
+
+# rebuild trigger 2026-12-21 a: our own identity, and the hover follows the owner chain

@@ -14,10 +14,10 @@ pub fn local_env_path() -> Option<PathBuf> {
         return Some(portable.join(".env.local"));
     }
     directories::BaseDirs::new()
-        .map(|dirs| dirs.data_local_dir().join("rust-hover-preview"))
+        .map(|dirs| dirs.data_local_dir().join(crate::paths::APP_FOLDER_NAME))
         .or_else(|| {
             std::env::var_os("LOCALAPPDATA")
-                .map(|dir| PathBuf::from(dir).join("rust-hover-preview"))
+                .map(|dir| PathBuf::from(dir).join(crate::paths::APP_FOLDER_NAME))
         })
         .map(|dir| dir.join(".env.local"))
 }
@@ -131,7 +131,7 @@ mod tests {
     fn local_env_path_resolves() {
         let path = local_env_path();
         if let Some(p) = path {
-            assert!(p.ends_with(std::path::Path::new("rust-hover-preview").join(".env.local")));
+            assert!(p.ends_with(std::path::Path::new(crate::paths::APP_FOLDER_NAME).join(".env.local")));
         }
         if let Some(exe_env) = exe_local_env_path() {
             assert_eq!(

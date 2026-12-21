@@ -42,7 +42,55 @@ fn portable_root() -> Option<PathBuf> {
     // what it says, whatever it holds.
     dir.join(".portable")
         .is_file()
-        .then(|| dir.join("rust-hover-preview"))
+        .then(|| dir.join(APP_FOLDER_NAME))
+}
+
+/// The name of the folders this build keeps: its settings, its data and its hook.
+///
+/// **A copy of this app is meant to live beside any number of others**, the one it was forked from
+/// included, so the name on the machine is its own rather than the app's. The single-instance lock
+/// is named apart for the same reason (see `app::single_instance`), and the two together are what
+/// makes "one of ours and one of theirs" two programs rather than one program fighting itself.
+pub(crate) const APP_FOLDER_NAME: &str = "rust-hover-preview-fork";
+
+/// The folder the app this one was forked from keeps, which is read once and never written (see
+/// `adopt_the_plain_copy_once`).
+pub(crate) const PLAIN_FOLDER_NAME: &str = "rust-hover-preview";
+
+/// Take the plain copy's settings across, once, the first time this build runs.
+///
+/// A user who runs this build beside the app it was forked from has settings in
+/// `%APPDATA%\rust-hover-preview` that they mean to keep, and a fork with a folder of its own starts
+/// on defaults — a fresh install they did not ask for. So the first run copies the plain copy's
+/// `config.ini` and its `theme` folder across, and never again: after that the two files are two
+/// files, and neither build writes over the other's. A folder of ours that already exists is a run
+/// that has done this already, and a plain copy that is not there is a machine with nothing to adopt.
+pub(crate) fn adopt_the_plain_copy_once(config_dir: &Path, ours: &Path) {
+    if ours.exists() {
+        return;
+    }
+    let theirs = config_dir.join(PLAIN_FOLDER_NAME);
+    if !theirs.is_dir() {
+        return;
+    }
+    let _ = std::fs::create_dir_all(ours);
+    let _ = std::fs::copy(theirs.join("config.ini"), ours.join("config.ini"));
+    copy_a_folder(&theirs.join("theme"), &ours.join("theme"));
+}
+
+/// Copy one folder of small files, which is all the adopt above needs: the theme folder holds the
+/// user's own `.tmTheme` files and nothing nested.
+fn copy_a_folder(from: &Path, to: &Path) {
+    let Ok(entries) = std::fs::read_dir(from) else {
+        return;
+    };
+    let _ = std::fs::create_dir_all(to);
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_file() {
+            let _ = std::fs::copy(&path, to.join(entry.file_name()));
+        }
+    }
 }
 
 /// Whether this run is the portable one: a `.portable` file beside the exe, the way a portable
@@ -178,7 +226,7 @@ fn hook_user_folder() -> Option<PathBuf> {
     if let Some(portable) = data_root() {
         return Some(portable.to_path_buf());
     }
-    directories::BaseDirs::new().map(|base| base.data_local_dir().join("rust-hover-preview"))
+    directories::BaseDirs::new().map(|base| base.data_local_dir().join(APP_FOLDER_NAME))
 }
 
 #[cfg(test)]

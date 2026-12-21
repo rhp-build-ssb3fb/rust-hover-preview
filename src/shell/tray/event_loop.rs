@@ -857,7 +857,9 @@ unsafe fn add_tray_icon(hwnd: HWND) -> bool {
     };
 
     // Set tooltip
-    let tip = "Rust Hover Preview";
+    // Which of the two a hand is over: the icon carries a green dot for it, and the tip says it in
+    // words as well, because a dot at sixteen pixels is small (see `assets/icon.ico`).
+    let tip = "Rust Hover Preview (fork)";
     let tip_wide: Vec<u16> = tip.encode_utf16().chain(std::iter::once(0)).collect();
     let len = tip_wide.len().min(nid.szTip.len());
     nid.szTip[..len].copy_from_slice(&tip_wide[..len]);

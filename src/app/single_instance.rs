@@ -13,7 +13,12 @@ use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATIO
 
 /// Session-local (`Local\`) so each signed-in user gets their own instance and
 /// tray icon.
-const INSTANCE_MUTEX: PCWSTR = w!(r"Local\rust-hover-preview-single-instance");
+/// **A lock of this build's own.** The app this one was forked from holds
+/// `Local\rust-hover-preview-single-instance`, and a copy that asked for the same name would be a
+/// copy that refused to start beside it — or worse, took the tray from it. This one's name is its
+/// own, so any number of the other app's may stand beside it (see `paths::APP_FOLDER_NAME` for the
+/// folders that are split for the same reason).
+const INSTANCE_MUTEX: PCWSTR = w!(r"Local\rust-hover-preview-fork-single-instance");
 
 /// Keeps the instance mutex alive for as long as it is held. Dropping it
 /// releases the name so the next launch becomes the primary instance.

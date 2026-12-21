@@ -175,7 +175,7 @@ fn profile_root() -> PathBuf {
         None => directories::BaseDirs::new()
             .map(|dirs| {
                 dirs.data_local_dir()
-                    .join("rust-hover-preview")
+                    .join(crate::paths::APP_FOLDER_NAME)
                     .join("webview")
             })
             .unwrap_or_else(std::env::temp_dir),

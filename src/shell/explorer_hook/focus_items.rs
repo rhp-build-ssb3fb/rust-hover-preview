@@ -117,6 +117,32 @@ pub(super) fn is_cursor_over_explorer_full(window: HWND) -> bool {
                 break;
             }
         }
+
+        // **And the same walk down the owner chain, which is where a modern shell's frame is.**
+        // The file view of Windows 11's Explorer is an island — `Microsoft.UI.Content.DesktopChildSiteBridge`
+        // and its kin — and an island is *owned* by the frame rather than parented to it: `GetParent`
+        // stops at the bridge, so a walk that only follows parents never reaches `CabinetWClass` and
+        // every hover over a file in that view was refused before it began. The classes are known to
+        // this app already, for the same reason, where a press is read (see
+        // `window_state::class_is_menu_popup_chrome`); this is the same knowledge used where the hover
+        // decides. Nothing here replaces the parent walk: a shell that parents its content still
+        // answers there first, and this only runs where that walk found nothing.
+        let mut current_hwnd = window;
+        for _ in 0..20 {
+            if is_explorer_window(current_hwnd) {
+                return true;
+            }
+
+            let owner =
+                windows::Win32::UI::WindowsAndMessaging::GetWindow(
+                    current_hwnd,
+                    windows::Win32::UI::WindowsAndMessaging::GW_OWNER,
+                );
+            match owner {
+                Ok(next) if !next.is_invalid() && next != current_hwnd => current_hwnd = next,
+                _ => break,
+            }
+        }
     }
     false
 }

@@ -582,7 +582,13 @@ impl AppConfig {
             if let Some(portable) = crate::paths::data_root() {
                 return Some(portable.to_path_buf());
             }
-            BaseDirs::new().map(|dirs| dirs.config_dir().join("rust-hover-preview"))
+            // **A folder of this build's own, with the plain copy's settings taken across once**,
+            // so this build and the app it was forked from keep two files rather than one (see
+            // `paths::APP_FOLDER_NAME` and `paths::adopt_the_plain_copy_once`).
+            let dirs = BaseDirs::new()?;
+            let ours = dirs.config_dir().join(crate::paths::APP_FOLDER_NAME);
+            crate::paths::adopt_the_plain_copy_once(&dirs.config_dir(), &ours);
+            Some(ours)
         }
     }
 

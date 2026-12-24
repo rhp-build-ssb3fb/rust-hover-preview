@@ -2053,13 +2053,24 @@ fn main() {
             "the picture is the whole frame, page and strips"
         );
 
+        /// A window that answers nothing: the press is given to the app's own procedure by hand, so
+        /// the class it is created from only has to exist.
+        unsafe extern "system" fn an_empty_window(
+            hwnd: windows::Win32::Foundation::HWND,
+            message: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> windows::Win32::Foundation::LRESULT {
+            unsafe { DefWindowProcW(hwnd, message, wparam, lparam) }
+        }
+
         fn register_a_window_class() {
             static REGISTERED: std::sync::Once = std::sync::Once::new();
             REGISTERED.call_once(|| unsafe {
                 let hinstance = GetModuleHandleW(None).expect("the module's own handle");
                 let class = WNDCLASSEXW {
                     cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
-                    lpfnWndProc: Some(DefWindowProcW),
+                    lpfnWndProc: Some(an_empty_window),
                     hInstance: hinstance.into(),
                     lpszClassName: w!("RHP_PDF_ARROWS"),
                     ..Default::default()
@@ -2069,7 +2080,7 @@ fn main() {
         }
 
         // A window of the frame's own size, because a press is read against the frame it landed in.
-        unsafe { register_a_window_class() };
+        register_a_window_class();
         let window = unsafe {
             CreateWindowExW(
                 WINDOW_EX_STYLE::default(),

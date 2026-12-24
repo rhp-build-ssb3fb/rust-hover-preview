@@ -53,7 +53,13 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 const STARTUP_KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
 /// The value this app writes in it. The name is a fact of the machine rather than of a run: it is
 /// what the tray's own row, the logon and anyone reading `reg query` know this app by.
-const APP_NAME: PCWSTR = w!("RustHoverPreview");
+///
+/// **And it is this build's own name**, for the reason the mutex and the folders are (see
+/// `paths::APP_FOLDER_NAME`): the app this one was forked from writes `RustHoverPreview` in the same
+/// key, and a copy that wrote that name would replace the other app's logon entry with its own path —
+/// then take it away when its row was turned off, leaving the other app starting with nothing. Two
+/// programs beside each other need two values.
+const APP_NAME: PCWSTR = w!("RustHoverPreviewFork");
 /// Where Windows keeps whether a `Run` value is enabled, the same way round: the entry's own name
 /// is the value's name.
 const APPROVED_KEY: PCWSTR =

@@ -1786,4 +1786,141 @@ fn main() {
         );
         println!("PDF page turn: first spread {cold:?}, next spread {turn:?}");
     }
+
+    /// **A real Arabic document — eight pages, a picture on every one — drawn by the app's own paint
+    /// entry**, and the whole of what a hover of it is: the page, at the size the room gives it, with
+    /// no card's margin around it and no caption line under it.
+    ///
+    /// The document is the one thing this app cannot make for itself: shaped Arabic is a font's work,
+    /// and a page of it is the case a preview is most likely to get wrong. So the file is in the tree
+    /// (`tests/fixtures/pdf/arabic-report.pdf`, written by LibreOffice from an RTL page with a picture
+    /// on it) and what is proved here is that the app reads it, rasters it and draws it — the same
+    /// loader and the same paint entry a pointer over the file goes through.
+    #[test]
+    fn pdf_hover_of_a_real_arabic_document_is_the_page_and_nothing_else() {
+        use windows::Win32::Foundation::HWND;
+
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        pdf_preview::initialize_apartment();
+        // One page at a time, whatever the row was left as by a test that drew a spread.
+        if let Ok(mut config) = crate::CONFIG.lock() {
+            config.pdf_two_page = false;
+            config.pdf_right_to_left = false;
+        }
+
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("tests")
+            .join("fixtures")
+            .join("pdf")
+            .join("arabic-report.pdf");
+        assert!(path.is_file(), "the fixture is in the tree: {}", path.display());
+
+        // The layout answers before the load does, and it answers about the file: a document is not a
+        // card, so the room it is fitted into is the whole of the box the layout planned.
+        assert!(
+            !super::super::paint::a_hover_is_a_card(&path),
+            "a document is not fitted for a card"
+        );
+        assert!(
+            super::super::paint::a_bare_page(super::super::MediaType::Pdf),
+            "and a page is what the paint draws bare"
+        );
+
+        let (room_width, room_height) = (1400, 1000);
+        let media = load_pdf_first_page(&path, room_width, room_height, PreviewScale::FitToScreen)
+            .expect("the first page of an Arabic document");
+        let width = media.current_width();
+        let height = media.current_height();
+        assert!(width > 0 && height > 0, "the page has a box");
+
+        // **The page took the whole of the room.** An A4 page in a room of 1400 by 1000 is fitted by
+        // its height, so the height is the room's; a page fitted for a card would have been fitted to
+        // the room less the card's margin and caption and come back shorter than this.
+        assert!(
+            (980..=1000).contains(&height),
+            "the page is fitted to the whole of the room's height, and came back {height} tall"
+        );
+        assert!(
+            (690..=720).contains(&width),
+            "an A4 page at that height is this wide, and came back {width} wide"
+        );
+
+        // The page is not blank: shaped Arabic, an English line and a picture of four colours.
+        let ink = media
+            .current_pixels()
+            .chunks_exact(4)
+            .filter(|pixel| pixel[0] < 200 || pixel[1] < 200 || pixel[2] < 200)
+            .count();
+        assert!(
+            ink > 5_000,
+            "the page carries its text and its picture: {ink} pixels are not paper"
+        );
+
+        if let Ok(mut current) = super::super::media_data::CURRENT_MEDIA.lock() {
+            *current = Some(media);
+        }
+        // A handle is only the key the layered surface is kept under (see `ensure_layered_surface`):
+        // no window is created, and the composition is the app's real paint entry.
+        const KEY: isize = 0x5A17_0004;
+        unsafe {
+            super::super::paint::render_layered_preview_at(HWND(KEY as *mut core::ffi::c_void), 0, 0)
+        };
+        let (pixels, surface_size) = super::super::surfaces::LAYERED_SURFACES.with(|cell| {
+            cell.borrow()
+                .iter()
+                .find(|(held, _)| *held == KEY)
+                .map(|(_, surface)| {
+                    let size = (surface.width, surface.height);
+                    let pixels = unsafe {
+                        std::slice::from_raw_parts(
+                            surface.bits,
+                            size.0 as usize * size.1 as usize * 4,
+                        )
+                        .to_vec()
+                    };
+                    (pixels, size)
+                })
+        })
+        .expect("the surface the page was composed into");
+
+        // **The surface the paint made is the page's own size**, which is the whole of what "no card"
+        // means: a card is the page plus a margin on every side and a caption line under it (see
+        // `paint::card_size_for`), so a carded page would have come back larger than the page in both
+        // directions. This is the check that fails if the card comes back.
+        assert_eq!(
+            surface_size,
+            (width, height),
+            "the page is drawn at its own size, with no margin and no caption around it"
+        );
+
+        // And the picture on it is the document's: the page's own ink is still ink once composed.
+        let ink = pixels
+            .chunks_exact(4)
+            .filter(|pixel| pixel[0] < 200 || pixel[1] < 200 || pixel[2] < 200)
+            .count();
+        assert!(ink > 5_000, "the composed page carries the document: {ink} pixels of ink");
+
+        let shots = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("preview-shots");
+        std::fs::create_dir_all(&shots).expect("a folder to write the picture into");
+        image::save_buffer(
+            shots.join("pdf-arabic-hover.png"),
+            &rgba_of_pixels(&pixels),
+            width,
+            height,
+            image::ExtendedColorType::Rgba8,
+        )
+        .expect("the picture is written");
+        println!(
+            "Arabic PDF hover: {width} by {height}, {}",
+            shots.join("pdf-arabic-hover.png").display()
+        );
+
+        if let Ok(mut current) = super::super::media_data::CURRENT_MEDIA.lock() {
+            *current = None;
+        }
+    }
 }

@@ -67,12 +67,16 @@ use windows::Win32::System::TaskScheduler::{
 };
 
 /// The task's name in the root folder, and the name every other reader of it knows this app by.
-pub(crate) const TASK_NAME: &str = "RustHoverPreview";
+///
+/// **A name of this build's own**, like the `Run` value's (see `app::startup`): the app this one was
+/// forked from registers `\RustHoverPreview`, and a copy that registered that name would replace the
+/// other app's elevated start — and delete it when this copy's row was turned off.
+pub(crate) const TASK_NAME: &str = "RustHoverPreviewFork";
 
 /// What the task says of itself in Task Scheduler's own view, which is where a user who wonders
 /// what this app put on their machine reads it.
 const TASK_DESCRIPTION: &str =
-    "Starts Rust Hover Preview when you sign in, with administrator rights \
+    "Starts Rust Hover Preview (fork) when you sign in, with administrator rights \
      (the tray's System -> Run as Administrator row).";
 
 /// Why a write of the task did not happen.

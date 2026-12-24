@@ -725,6 +725,7 @@ pub(super) fn hover_load_target(
     preview_scale: PreviewScale,
     painted: bool,
     bypass_placement: bool,
+    a_card: bool,
 ) -> (u32, u32, PreviewScale) {
     let (width, height, scale) = if bypass_placement {
         (
@@ -737,7 +738,14 @@ pub(super) fn hover_load_target(
     } else {
         (layout.max_width, layout.max_height, preview_scale)
     };
-    let (width, height) = the_card_fits(width, height);
+    // **A page that is not on a card takes the whole of the box.** The room the card takes is only
+    // taken from a hover that is drawn with one (see `paint::a_hover_is_a_card`), and a document is
+    // not: it is the page itself, in a window of the page's own size, the way it was before the card.
+    let (width, height) = if a_card {
+        the_card_fits(width, height)
+    } else {
+        (width, height)
+    };
     (width, height, scale)
 }
 

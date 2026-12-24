@@ -95,14 +95,19 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
         // **The card is larger than the page.** A hover used to be the page and nothing else, so the
         // window and the page were one size. It is a card the page sits on now, with a margin around
         // it and a caption line under it (see `card_size_for`), and the window is the card's size
-        // while the page is composed into the box the card leaves for it. The spinner is the
-        // exception: it is an arc over the desktop in a frame that is transparent on purpose, so it
-        // is painted at the page's own size and given no card at all.
+        // while the page is composed into the box the card leaves for it.
+        //
+        // **Two kinds are given no card at all.** The spinner is one: it is an arc over the desktop in
+        // a frame that is transparent on purpose, so it is painted at the page's own size. A page of a
+        // document is the other, and it is the page and nothing else, exactly as it was before there
+        // was a card: the page fills the window it is given, with no margin around it and no caption
+        // line under it (see `a_bare_page`).
         let loading = media.should_draw_streaming_overlay();
-        let (width, height) = if loading {
-            (page_width, page_height)
-        } else {
+        let a_card = !loading && !a_bare_page(media.media_type);
+        let (width, height) = if a_card {
             card_size_for((page_width, page_height))
+        } else {
+            (page_width, page_height)
         };
         let card_size = width as usize * height as usize * 4;
 
@@ -114,7 +119,7 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
         // what came out rather than into a copy of the frame that has to be composed again:
         // what is copied is the box the arc sits in, a few thousand pixels of it, and what is
         // composed back is that same box (see `OVERLAY_SCRATCH`).
-        if loading {
+        if !a_card {
             compose_preview_pixels_into(
                 media.current_pixels(),
                 page_width,
@@ -178,29 +183,39 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
         // into the composed frame rather than into a window of their own, so the press that reaches
         // them reaches the page's window — the one the pointer is already in.
         if !loading {
-            // A document's two marks are drawn against the page's own edges, so they are drawn on the
-            // page rather than on the card: the band's boxes are worked out from the frame it is
-            // given, and the card's frame is the page's plus a margin and a caption.
-            if media.media_type == MediaType::Pdf && !pinned() {
-                let mut marks = page_box_of(out, width, (page_width, page_height));
+            if a_bare_page(media.media_type) {
+                // A page that is the whole window has its marks drawn on the frame itself: the band's
+                // boxes are worked out from the frame it is given (see `hover_band`), and on a bare
+                // page that frame is the window's own.
                 super::hover_band::draw(
-                    &mut marks,
+                    out,
                     page_width as i32,
                     page_height as i32,
                     crate::engines::pdf_viewer::pdf_two_page(),
                     crate::engines::pdf_viewer::pdf_right_to_left(),
                 );
-                put_page_box_into(out, width, (page_width, page_height), &marks);
-            }
+            } else {
+                // A document's two marks are drawn against the page's own edges, so on a card they are
+                // drawn on the page rather than on the card: the band's boxes are worked out from the
+                // frame it is given, and the card's frame is the page's plus a margin and a caption.
+                if media.media_type == MediaType::Pdf {
+                    let mut marks = page_box_of(out, width, (page_width, page_height));
+                    super::hover_band::draw(
+                        &mut marks,
+                        page_width as i32,
+                        page_height as i32,
+                        crate::engines::pdf_viewer::pdf_two_page(),
+                        crate::engines::pdf_viewer::pdf_right_to_left(),
+                    );
+                    put_page_box_into(out, width, (page_width, page_height), &marks);
+                }
 
-            // **The card's chrome goes over everything**: the page, the marks and the caption line.
-            // A hover used to be the page and nothing else, so what stood over the file manager was
-            // a raw page rather than a card laid over it (see `draw_card_chrome`). The spinner's own
-            // frame is an arc over the desktop, and the square it sits in is transparent on purpose
-            // (see the backdrop note above): an edge drawn around that square would be a rectangle
-            // standing over the list while the file is read, which is why no card is drawn there.
-            draw_card_caption(out, width, height, card_surface_colour(media.current_pixels()));
-            draw_card_chrome(out, width, height);
+                // **The card's chrome goes over everything**: the page, the marks and the caption
+                // line. A hover used to be the page and nothing else, so what stood over the file
+                // manager was a raw page rather than a card laid over it (see `draw_card_chrome`).
+                draw_card_caption(out, width, height, card_surface_colour(media.current_pixels()));
+                draw_card_chrome(out, width, height);
+            }
         }
 
         Some((width, height))
@@ -1702,6 +1717,34 @@ const CARD_CAPTION_MIN_WIDTH: u32 = 260;
 
 /// The face the caption line is set in, the same one the pin's own caption is set in.
 const CARD_CAPTION_FACE: &str = "Segoe UI";
+
+/// Whether this kind of media is drawn as the page itself rather than as a card around one.
+///
+/// **A document is the page and nothing else**, which is what a hover of one was before there was a
+/// card: the window is the page, the marks sit on the page's own edges, and there is no margin and no
+/// caption line. It was asked for by name after the card reached documents — the page fitted into a
+/// card is a page smaller than the box the layout placed, on a window larger than it, and a document
+/// is the one kind whose preview is the size of the display and so the one kind that noticed.
+pub(super) fn a_bare_page(media: MediaType) -> bool {
+    media == MediaType::Pdf && !pinned()
+}
+
+/// Whether a hover of this file is drawn as a card, asked of the file rather than of the media the
+/// load came back with.
+///
+/// The layout sizes the box a hover is fitted into **before** anything is loaded, so it cannot ask
+/// the media; what it can ask is the file's name, and a document's name is what `a_bare_page` answers
+/// the same way for. A book converted to a page of one is the one place the two can differ — the name
+/// is not a PDF's and the page is — and what that costs is a page fitted for a card it is not drawn
+/// on, which is a preview a few pixels smaller than it could be rather than a preview that is wrong.
+pub(super) fn a_hover_is_a_card(path: &std::path::Path) -> bool {
+    // The name and nothing else, asked of the rule the router reads the three spellings by: this is
+    // called on the thread that draws, and `pdf_preview::is_pdf_file` takes the configuration's lock
+    // to ask the same question of the book list (`pdf_preview::is_pdf_file_in` says why that is not a
+    // question to ask twice on one thread). What the name cannot answer is an `.ai` that holds a page,
+    // which is drawn bare and fitted for a card — a preview a few pixels smaller, not a wrong one.
+    !crate::formats::ebook_formats::page_spelling(path)
+}
 
 /// The card a page of this size is drawn on: a margin on every side and a caption's band at the
 /// foot. A page with no size has no card.

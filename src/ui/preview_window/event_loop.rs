@@ -5180,8 +5180,13 @@ pub fn run_preview_window() {
                     // is sized to is the frame that comes back. Every other
                     // format is loaded against the free space it may be
                     // scaled within.
-                    let (load_width, load_height, load_preview_scale) =
-                        hover_load_target(&layout, preview_scale, painted, show_bypass_placement);
+                    let (load_width, load_height, load_preview_scale) = hover_load_target(
+                        &layout,
+                        preview_scale,
+                        painted,
+                        show_bypass_placement,
+                        super::paint::a_hover_is_a_card(&path),
+                    );
 
                     // Which road a video takes is the route, and it is asked at the fork below
                     // rather than here: this branch is the wait for its probe, and the probe is

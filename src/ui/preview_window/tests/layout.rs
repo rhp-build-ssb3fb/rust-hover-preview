@@ -872,9 +872,39 @@ fn bypass_placement_sizing_half_planes_avoid_and_no_double_shrink() {
         PreviewScale::FitToScreenReduced(50),
         false,
         true,
+        true,
     );
     let rendered = scale_dimensions(1920, 1080, load_w, load_h, load_scale);
     assert_eq!(rendered, (940, 529));
+
+    // **A page that is not on a card is fitted to the whole box**, and its window is the page: the
+    // room the card takes is taken only from a hover that is drawn with one (see
+    // `paint::a_hover_is_a_card`), so a document's load target is the box the layout planned, as it
+    // was before there was a card.
+    let (bare_w, bare_h, bare_scale) = hover_load_target(
+        &half_center,
+        PreviewScale::FitToScreenReduced(50),
+        false,
+        true,
+        false,
+    );
+    assert_eq!(
+        (bare_w, bare_h),
+        (half_center.preview_w, half_center.preview_h),
+        "a page with no card is fitted to the whole of the box"
+    );
+    let (card_w, card_h, _) = hover_load_target(
+        &half_center,
+        PreviewScale::FitToScreenReduced(50),
+        false,
+        true,
+        true,
+    );
+    assert!(
+        card_w < bare_w && card_h < bare_h,
+        "a card takes its margin and its caption out of the box, and nothing else does"
+    );
+    let _ = bare_scale;
 
     // 75% By Screen with cursor near left edge: exact 75% (1440x810).
     let edge_75 = compute_mouse_layout(

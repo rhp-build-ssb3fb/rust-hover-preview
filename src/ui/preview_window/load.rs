@@ -2003,6 +2003,7 @@ fn main() {
     /// before the press and the page after it, with the foot saying which is which.
     #[test]
     fn pdf_hover_a_press_on_an_arrow_turns_the_page_and_the_foot_says_so() {
+        use windows::core::w;
         use windows::Win32::Foundation::{LPARAM, WPARAM};
         use windows::Win32::System::LibraryLoader::GetModuleHandleW;
         use windows::Win32::UI::WindowsAndMessaging::{
@@ -2060,7 +2061,7 @@ fn main() {
                     cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
                     lpfnWndProc: Some(DefWindowProcW),
                     hInstance: hinstance.into(),
-                    lpszClassName: windows::core::w!("RHP_PDF_ARROWS"),
+                    lpszClassName: w!("RHP_PDF_ARROWS"),
                     ..Default::default()
                 };
                 RegisterClassExW(&class);
@@ -2072,8 +2073,8 @@ fn main() {
         let window = unsafe {
             CreateWindowExW(
                 WINDOW_EX_STYLE::default(),
-                windows::core::w!("RHP_PDF_ARROWS"),
-                windows::core::w!(""),
+                w!("RHP_PDF_ARROWS"),
+                w!(""),
                 WS_POPUP,
                 -4000,
                 -4000,

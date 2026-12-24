@@ -218,7 +218,10 @@ jobs:
         run: |
           $tag = "ci-log-$env:GITHUB_RUN_NUMBER"
           $body = @()
-          foreach ($log in @("build.log", "hover.log", "card.log", "word.log", "door.log")) {
+          # `compile.log` is the one that is missing exactly when the tests do not compile, which is
+          # the failure a log is most wanted for: the build of the exe says nothing about the test
+          # target, and a step that never ran has no log of its own to leave.
+          foreach ($log in @("build.log", "compile.log", "hover.log", "card.log", "word.log", "door.log")) {
             if (Test-Path $log) {
               $body += "=== $log ==="
               $body += (Get-Content $log -Tail 120)

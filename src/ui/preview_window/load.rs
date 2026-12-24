@@ -1934,13 +1934,17 @@ fn main() {
         image::save_buffer(
             shots.join("pdf-arabic-hover.png"),
             &rgba_of_pixels(&pixels),
-            width,
-            height,
+            surface_size.0,
+            surface_size.1,
             image::ExtendedColorType::Rgba8,
         )
         .expect("the picture is written");
         println!(
-            "Arabic PDF hover: {width} by {height}, {}",
+            "Arabic PDF hover: {} by {}, the page {} by {} inside it, {}",
+            surface_size.0,
+            surface_size.1,
+            width,
+            height,
             shots.join("pdf-arabic-hover.png").display()
         );
 

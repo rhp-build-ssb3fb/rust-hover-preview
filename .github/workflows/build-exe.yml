@@ -260,3 +260,5 @@ jobs:
 # rebuild trigger 2026-12-24 c: the test window has a procedure of its own
 
 # rebuild trigger 2026-12-24 d: the arabic test is the frame, not the page
+
+# rebuild trigger 2026-12-24 e: the arabic picture is saved at the frame size it was drawn at

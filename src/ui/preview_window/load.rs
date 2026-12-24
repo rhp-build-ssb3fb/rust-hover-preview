@@ -1811,8 +1811,9 @@ fn main() {
     }
 
     /// **A real Arabic document — eight pages, a picture on every one — drawn by the app's own paint
-    /// entry**, and the whole of what a hover of it is: the page, at the size the room gives it, with
-    /// no card's margin around it and no caption line under it.
+    /// entry**, and the whole of what a hover of it is: the page at the size the room gives it, the
+    /// arrows' strips beside it and the foot under it that carries the marks and the page number, and
+    /// nothing drawn over the page itself.
     ///
     /// The document is the one thing this app cannot make for itself: shaped Arabic is a font's work,
     /// and a page of it is the case a preview is most likely to get wrong. So the file is in the tree
@@ -1908,14 +1909,15 @@ fn main() {
         })
         .expect("the surface the page was composed into");
 
-        // **The surface the paint made is the page's own size**, which is the whole of what "no card"
-        // means: a card is the page plus a margin on every side and a caption line under it (see
-        // `paint::card_size_for`), so a carded page would have come back larger than the page in both
-        // directions. This is the check that fails if the card comes back.
+        // **The surface the paint made is the page and the strips its own controls stand in**, and
+        // nothing else: an arrow's strip beside the page on each side and the foot under it (see
+        // `hover_band::frame_size_for`). A card would have come back with a margin and a caption band
+        // of other sizes, and a bare page with no room for the arrows at all — this is the check that
+        // fails if either comes back.
         assert_eq!(
             surface_size,
-            (width, height),
-            "the page is drawn at its own size, with no margin and no caption around it"
+            super::super::hover_band::frame_size_for((width, height)),
+            "the frame is the page and the strips its controls stand in"
         );
 
         // And the picture on it is the document's: the page's own ink is still ink once composed.

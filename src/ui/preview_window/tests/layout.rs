@@ -877,10 +877,10 @@ fn bypass_placement_sizing_half_planes_avoid_and_no_double_shrink() {
     let rendered = scale_dimensions(1920, 1080, load_w, load_h, load_scale);
     assert_eq!(rendered, (940, 529));
 
-    // **A page that is not on a card is fitted to the whole box**, and its window is the page: the
-    // room the card takes is taken only from a hover that is drawn with one (see
-    // `paint::a_hover_is_a_card`), so a document's load target is the box the layout planned, as it
-    // was before there was a card.
+    // **A page that is not on a card is fitted to the whole box, less the strips its own controls
+    // stand in**: the room the card takes is taken only from a hover that is drawn with one (see
+    // `paint::a_hover_is_a_card`), and a document's frame is its page plus an arrow's strip on each
+    // side and the marks' strip under it (see `hover_band`).
     let (bare_w, bare_h, bare_scale) = hover_load_target(
         &half_center,
         PreviewScale::FitToScreenReduced(50),
@@ -890,8 +890,11 @@ fn bypass_placement_sizing_half_planes_avoid_and_no_double_shrink() {
     );
     assert_eq!(
         (bare_w, bare_h),
-        (half_center.preview_w, half_center.preview_h),
-        "a page with no card is fitted to the whole of the box"
+        (
+            half_center.preview_w - 2 * super::super::hover_band::GUTTER as u32,
+            half_center.preview_h - super::super::hover_band::FOOT as u32
+        ),
+        "a page with no card is fitted to the box less its own strips"
     );
     let (card_w, card_h, _) = hover_load_target(
         &half_center,

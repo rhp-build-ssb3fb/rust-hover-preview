@@ -6,6 +6,9 @@ use super::pin_trace::note_pin_trace;
 use super::*;
 
 thread_local! {
+    /// The strip a document's page number is written on: the frame's width and the foot's height,
+    /// which is all of the frame it is carried onto (see `draw_page_indicator`).
+    static PAGE_SURFACE: RefCell<Option<DibSurface>> = const { RefCell::new(None) };
     /// The band the hover card's caption line is written on: the card's width and the caption's own
     /// height, because that is all of it that is carried off onto the card (see `draw_card_caption`).
     static CAPTION_SURFACE: RefCell<Option<DibSurface>> = const { RefCell::new(None) };
@@ -103,9 +106,14 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
         // was a card: the page fills the window it is given, with no margin around it and no caption
         // line under it (see `a_bare_page`).
         let loading = media.should_draw_streaming_overlay();
-        let a_card = !loading && !a_bare_page(media.media_type);
+        let a_document = !loading && a_bare_page(media.media_type);
+        let a_card = !loading && !a_document;
         let (width, height) = if a_card {
             card_size_for((page_width, page_height))
+        } else if a_document {
+            // The page, and the strips its own controls stand in — the arrows beside it and the
+            // marks under it (see `hover_band`). Nothing of the frame is drawn over the page.
+            super::hover_band::frame_size_for((page_width, page_height))
         } else {
             (page_width, page_height)
         };
@@ -119,16 +127,38 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
         // what came out rather than into a copy of the frame that has to be composed again:
         // what is copied is the box the arc sits in, a few thousand pixels of it, and what is
         // composed back is that same box (see `OVERLAY_SCRATCH`).
-        if !a_card {
-            compose_preview_pixels_into(
+        if a_document {
+            // The strips first — the page's own colour, so the frame reads as one sheet with room
+            // made around it — and then the page laid between them.
+            let surface = card_surface_colour(media.current_pixels());
+            fill_card_surface(out, width, height, surface);
+            let (page_x, page_y) = super::hover_band::page_origin();
+            compose_preview_pixels_into_band(
                 media.current_pixels(),
                 page_width,
                 page_height,
                 background,
                 media.current_frame_is_opaque(),
-                out,
+                BandTarget {
+                    out: &mut out[..],
+                    width,
+                    origin_y: page_y,
+                    height: page_height,
+                    frame: (
+                        page_x as i32,
+                        page_y as i32,
+                        page_width as i32,
+                        page_height as i32,
+                    ),
+                    exact: (
+                        page_x as f32,
+                        page_y as f32,
+                        page_width as f32,
+                        page_height as f32,
+                    ),
+                },
             );
-        } else {
+        } else if a_card {
             // The card's own surface first, then the page laid on it: a card is a thing the page is
             // on rather than the page itself, which is what the margin is for.
             let surface = card_surface_colour(media.current_pixels());
@@ -158,6 +188,16 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
                     ),
                 },
             );
+        } else {
+            // The spinner: an arc over the desktop in a frame that is transparent on purpose.
+            compose_preview_pixels_into(
+                media.current_pixels(),
+                page_width,
+                page_height,
+                background,
+                media.current_frame_is_opaque(),
+                out,
+            );
         }
 
         if media.should_draw_streaming_overlay() {
@@ -184,13 +224,15 @@ pub(super) unsafe fn render_layered_preview_at(hwnd: HWND, x: i32, y: i32) {
         // them reaches the page's window — the one the pointer is already in.
         if !loading {
             if a_bare_page(media.media_type) {
-                // A page that is the whole window has its marks drawn on the frame itself: the band's
-                // boxes are worked out from the frame it is given (see `hover_band`), and on a bare
-                // page that frame is the window's own.
+                // A document's frame is its page and the strips its controls stand in: the page
+                // number in the foot, and the arrows and the two marks around it (see `hover_band`).
+                // Every box is worked out from the frame, so a press is read against the same
+                // geometry the hand is looking at.
+                draw_page_indicator(out, width, height, card_surface_colour(media.current_pixels()));
                 super::hover_band::draw(
                     out,
-                    page_width as i32,
-                    page_height as i32,
+                    width as i32,
+                    height as i32,
                     crate::engines::pdf_viewer::pdf_two_page(),
                     crate::engines::pdf_viewer::pdf_right_to_left(),
                 );
@@ -1934,6 +1976,99 @@ fn draw_card_caption(out: &mut [u8], card_width: u32, card_height: u32, surface:
         let top = (card_height - CARD_CAPTION_PIXELS) as usize;
         let source = unsafe { std::slice::from_raw_parts(band.bits(), length) };
         for row in 0..CARD_CAPTION_PIXELS as usize {
+            let from = row * stride;
+            let to = (top + row) * stride;
+            if to + stride > out.len() {
+                break;
+            }
+            out[to..to + stride].copy_from_slice(&source[from..from + stride]);
+        }
+    });
+}
+
+/// The page a document's hover is on, said in its foot: `3 / 8`, right-aligned in the strip the
+/// marks stand in.
+///
+/// **A turn that nothing says happened is a turn the user cannot tell from a broken control**, which
+/// is what a hand pressing an arrow on a page of Arabic reported: the marks were there and nothing
+/// moved. The number moves with the page, so the press answers whether or not the page under it is
+/// one the eye can tell apart from the one before.
+///
+/// It is drawn the way the card's caption is — on a band of its own, through the run painter, and
+/// carried onto the frame row for row — because the app's text is painted through a `DibSurface` and
+/// the frame is the layered surface `UpdateLayeredWindow` reads.
+fn draw_page_indicator(out: &mut [u8], width: u32, height: u32, surface: [u8; 3]) {
+    let Some((page, count)) = super::media_data::page_position() else {
+        return;
+    };
+    let strip = super::hover_band::FOOT as u32;
+    if count < 2 || height <= strip || width < 160 {
+        return;
+    }
+    let text = format!("{} / {}", page + 1, count);
+    let ink = if surface[0] > 140 {
+        [40, 42, 48]
+    } else {
+        [206, 210, 218]
+    };
+    let style = crate::text::text_paint::TextStyle {
+        foreground: ink,
+        background: None,
+        bold: false,
+        italic: false,
+        underline: false,
+        strike: false,
+        level: crate::text::text_paint::BODY_LEVEL,
+        face: CARD_CAPTION_FACE,
+    };
+    // Where the number starts: the frame's right edge, less the strip's own inset, less the width
+    // the run takes. Measured rather than guessed, so a document of a hundred pages still reads.
+    let measured = crate::text::text_paint::character_advances(&style, &text, 1.0)
+        .as_ref()
+        .map(|table| table.iter().sum::<i32>())
+        .unwrap_or(text.len() as i32 * 7);
+    let right = width as i32 - super::hover_band::INSET;
+    let left = (right - measured).max(super::hover_band::GUTTER + 4);
+
+    PAGE_SURFACE.with(|cell| {
+        let mut held = cell.borrow_mut();
+        let fits = held
+            .as_ref()
+            .is_some_and(|band| band.width == width && band.height == strip);
+        if !fits {
+            *held = DibSurface::create(width, strip);
+        }
+        let Some(band) = held.as_ref() else {
+            return;
+        };
+        let length = width as usize * strip as usize * 4;
+        unsafe {
+            let pixels = std::slice::from_raw_parts_mut(band.bits(), length);
+            let fill = [surface[2], surface[1], surface[0], 255];
+            for at in (0..length).step_by(4) {
+                pixels[at..at + 4].copy_from_slice(&fill);
+            }
+        }
+        let rect = RECT {
+            left,
+            top: 2,
+            right,
+            bottom: strip as i32 - 2,
+        };
+        let mut painter = crate::text::text_paint::RunPainter::new(band, 1.0);
+        painter.draw(&text, left, rect, &style, ink, surface);
+        // `ETO_OPAQUE` writes the alpha byte zeroed, and a band carried onto the frame as it comes
+        // back would be a hole in the foot (see `draw_card_caption`).
+        unsafe {
+            let pixels = std::slice::from_raw_parts_mut(band.bits(), length);
+            for at in (3..length).step_by(4) {
+                pixels[at] = 255;
+            }
+        }
+        let stride = width as usize * 4;
+        let top = (height - strip) as usize;
+        let source = unsafe { std::slice::from_raw_parts(band.bits(), length) };
+        for row in 0..strip as usize {
             let from = row * stride;
             let to = (top + row) * stride;
             if to + stride > out.len() {

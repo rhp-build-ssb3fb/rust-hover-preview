@@ -4,17 +4,50 @@
 //! setting in the tray is the round trip the user asked to be rid of. What is left is the pointer and
 //! the wheel: the wheel turns the page (see `hover_page`), and these are the things a hand can press.
 //!
-//! They are drawn over the page once it is composed, in the corner of the frame and at its edges, and
-//! they are small and quiet on purpose: a page is what the user is looking at, and a control that
-//! competes with it is a worse preview. The shapes carry the meaning because this window has no text
+//! They are drawn in the strips the frame keeps for them — an arrow beside the page on each side, the
+//! two marks under it in the foot — and they are small and quiet on purpose: a page is what the user
+//! is looking at, and a control drawn on top of it is a control in the way of reading. The shapes carry the meaning because this window has no text
 //! drawing of its own: two facing pages for `PDF → Two Page`, two pages with an arrow over them
 //! running right to left for `Right to Left`, lit when the setting is on and outlined when it is off,
 //! and a triangle at each edge for the page before and the page after.
 
 use super::*;
 
+/// The strip along each side of a document's hover that the page arrows stand in, and the strip
+/// along its foot that the two setting marks and the page number stand in.
+///
+/// **A page is the thing being read, so nothing is drawn over it.** A hover used to be the page and
+/// the marks were drawn on top of it — on the page's own margin if the document had one, and across
+/// its text if it did not, which is what a hand looking at a page of Arabic saw first. The frame is
+/// therefore the page plus these two strips: the arrows are beside the page and the marks are under
+/// it, and the page keeps every pixel the box the layout planned has left over.
+pub(super) const GUTTER: i32 = 40;
+pub(super) const FOOT: i32 = 30;
+
+/// The frame a page of this size is drawn in: the page, a strip at each side and the foot.
+pub(super) fn frame_size_for(page: (u32, u32)) -> (u32, u32) {
+    (
+        page.0 + 2 * GUTTER as u32,
+        page.1 + FOOT as u32,
+    )
+}
+
+/// What the strips take out of the room a page is fitted into, so that the frame — page and strips
+/// together — is what fits the box the layout planned.
+pub(super) fn the_strips_fit(width: u32, height: u32) -> (u32, u32) {
+    (
+        width.saturating_sub(2 * GUTTER as u32),
+        height.saturating_sub(FOOT as u32),
+    )
+}
+
+/// Where the page's own top-left corner is inside the frame.
+pub(super) fn page_origin() -> (u32, u32) {
+    (GUTTER as u32, 0)
+}
+
 /// How far in from the frame's edges the marks are kept.
-const INSET: i32 = 10;
+pub(super) const INSET: i32 = 10;
 /// The side of one mark's box.
 const MARK: i32 = 30;
 /// The gap between the two marks.
@@ -55,13 +88,20 @@ pub(super) enum Mark {
 /// A frame too small to hold them holds none of them: every box comes back empty, and a press finds
 /// nothing rather than a control drawn where there is no room for one.
 pub(super) fn boxes(width: i32, height: i32) -> HoverBand {
-    let mark = MARK.min((width - 2 * INSET - GAP) / 2).min(height - 2 * INSET);
-    let arrow = ARROW.min(width / 4).min(height / 4);
-    let (right, bottom) = (width - INSET, height - INSET);
-    let middle = height / 2;
+    // The arrow keeps a little air between itself and the page, which is what makes it read as
+    // sitting beside the page rather than on it.
+    let arrow = ARROW.min(GUTTER - INSET - 4).min((height - FOOT) / 2);
+    // The two marks share the foot, from its left: two squares and the gap between them. The foot
+    // runs under the page as well as under the strips, so they are below the page rather than over
+    // its corner, which is where a hand reading Arabic met them before.
+    let mark = MARK.min(FOOT);
+    let foot_top = height - FOOT;
+    // The page's own middle, which is what the arrows are centred on: the arrows belong to the page,
+    // so they sit beside its middle rather than beside the middle of the frame with the foot in it.
+    let middle = (height - FOOT) / 2;
 
     let empty = (0, 0, 0, 0);
-    if mark < 8 || arrow < 8 {
+    if arrow < 8 || mark < 8 || foot_top <= 0 {
         return HoverBand {
             two_page: empty,
             right_to_left: empty,
@@ -71,13 +111,13 @@ pub(super) fn boxes(width: i32, height: i32) -> HoverBand {
     }
 
     HoverBand {
-        two_page: (
-            right - mark * 2 - GAP,
-            bottom - mark,
-            right - mark - GAP,
-            bottom,
+        two_page: (INSET, foot_top, INSET + mark, foot_top + mark),
+        right_to_left: (
+            INSET + mark + GAP,
+            foot_top,
+            INSET + mark + GAP + mark,
+            foot_top + mark,
         ),
-        right_to_left: (right - mark, bottom - mark, right, bottom),
         before: (INSET, middle - arrow / 2, INSET + arrow, middle + arrow / 2),
         after: (
             width - INSET - arrow,

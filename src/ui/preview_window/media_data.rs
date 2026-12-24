@@ -23,6 +23,29 @@ pub(super) fn set_card_caption(path: &std::path::Path) {
     }
 }
 
+/// The page a document's hover is on, and how many pages it has: what the foot of the frame says
+/// and what a press on an arrow turns against (see `paint::draw_page_indicator`).
+static PAGE_POSITION: Lazy<Mutex<Option<(u32, u32)>>> = Lazy::new(|| Mutex::new(None));
+
+/// Remember the page a document was drawn at, and the number of pages there are to turn to.
+pub(super) fn set_page_position(page: u32, count: u32) {
+    if let Ok(mut held) = PAGE_POSITION.lock() {
+        *held = Some((page, count));
+    }
+}
+
+/// The page a document's frame is of, and the document's own count.
+pub(super) fn page_position() -> Option<(u32, u32)> {
+    PAGE_POSITION.lock().ok().and_then(|held| *held)
+}
+
+/// Nothing on screen is a page of a document any more, so nothing says it is one.
+pub(super) fn forget_page_position() {
+    if let Ok(mut held) = PAGE_POSITION.lock() {
+        *held = None;
+    }
+}
+
 /// The file a hover is showing, as the caption line names it.
 pub(super) fn card_caption() -> Option<(String, u64)> {
     CARD_CAPTION.lock().ok().and_then(|held| held.clone())

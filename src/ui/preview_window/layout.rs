@@ -738,13 +738,16 @@ pub(super) fn hover_load_target(
     } else {
         (layout.max_width, layout.max_height, preview_scale)
     };
-    // **A page that is not on a card takes the whole of the box.** The room the card takes is only
-    // taken from a hover that is drawn with one (see `paint::a_hover_is_a_card`), and a document is
-    // not: it is the page itself, in a window of the page's own size, the way it was before the card.
+    // **A page that is not on a card takes the whole of the box, less the strips its own controls
+    // stand in.** The room the card takes is only taken from a hover that is drawn with one (see
+    // `paint::a_hover_is_a_card`), and a document is not: it is the page itself, with an arrow's
+    // strip beside it on each side and the marks' strip under it (see `hover_band`), and what is
+    // fitted into the box the layout planned is the page — so the frame, page and strips together,
+    // is what fits.
     let (width, height) = if a_card {
         the_card_fits(width, height)
     } else {
-        (width, height)
+        super::hover_band::the_strips_fit(width, height)
     };
     (width, height, scale)
 }

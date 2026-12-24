@@ -591,7 +591,19 @@ pub(super) fn load_pdf_first_page(
     };
 
     if let Some(frame) = image_cache_get(&key) {
+        if let Some(count) = super::hover_page::count_for(path) {
+            super::media_data::set_page_position(page, count);
+        }
         return Some(static_image_media(frame, MediaType::Pdf));
+    }
+
+    // **How many pages there are to turn to**, counted here where the document is about to be opened
+    // anyway: the foot of the frame says which page this is of how many, and a press on an arrow
+    // turns against the same number (see `hover_page::turn_the_page` and
+    // `paint::draw_page_indicator`).
+    if let Some(count) = pdf_preview::page_count(path) {
+        super::hover_page::note_count(path, count);
+        super::media_data::set_page_position(page, count);
     }
 
     let (pixels, width, height) = if two_page {
@@ -1666,17 +1678,34 @@ fn main() {
         // for.** The marks are this app's own drawing over the frame this app composed (see
         // `hover_band`), and the press goes through the window procedure this app answers: what
         // follows is the picture a hand would be looking at, and the change the press makes.
-        let band = super::super::hover_band::boxes(second.width as i32, second.height as i32);
-        let mut off = second.pixels.clone();
+        // **The frame is the page and the strips its controls stand in** (see `hover_band`), so the
+        // picture is of the frame: the page in the middle, the arrows beside it and the marks under
+        // it, which is what a hand looking at a document's hover sees.
+        let frame_of = |page: &ImageFrame| {
+            let (frame_width, frame_height) =
+                super::super::hover_band::frame_size_for((page.width, page.height));
+            let (page_x, _) = super::super::hover_band::page_origin();
+            let mut frame = vec![255u8; frame_width as usize * frame_height as usize * 4];
+            for row in 0..page.height as usize {
+                let from = row * page.width as usize * 4;
+                let to = (row * frame_width as usize + page_x as usize) * 4;
+                frame[to..to + page.width as usize * 4]
+                    .copy_from_slice(&page.pixels[from..from + page.width as usize * 4]);
+            }
+            (frame, frame_width, frame_height)
+        };
+
+        let (mut off, band_width, band_height) = frame_of(second);
+        let band = super::super::hover_band::boxes(band_width as i32, band_height as i32);
         super::super::hover_band::draw(
             &mut off,
-            second.width as i32,
-            second.height as i32,
+            band_width as i32,
+            band_height as i32,
             false,
             false,
         );
-        let (width, height) = capture(&off, second.width, second.height, "pdf-hover-marks-off.png")
-            .expect("a window of the page with its marks");
+        let (width, height) = capture(&off, band_width, band_height, "pdf-hover-marks-off.png")
+            .expect("a window of the frame with its marks");
         println!(
             "PDF hover marks, both off: {width} by {height}, {}",
             shots.join("pdf-hover-marks-off.png").display()
@@ -1691,15 +1720,15 @@ fn main() {
                 WS_POPUP,
                 -4000,
                 -4000,
-                second.width as i32,
-                second.height as i32,
+                band_width as i32,
+                band_height as i32,
                 None,
                 None,
                 None,
                 None,
             )
         }
-        .expect("a window of the page");
+        .expect("a window of the frame");
 
         let (mark_x, mark_y) = (
             (band.two_page.0 + band.two_page.2) / 2,
@@ -1718,20 +1747,14 @@ fn main() {
             "the press on the Two Page mark turned the setting on"
         );
 
-        let mut lit = second.pixels.clone();
-        super::super::hover_band::draw(
-            &mut lit,
-            second.width as i32,
-            second.height as i32,
-            true,
-            false,
-        );
+        let (mut lit, _, _) = frame_of(second);
+        super::super::hover_band::draw(&mut lit, band_width as i32, band_height as i32, true, false);
         assert!(
             lit != off,
             "a mark that is on is not the same picture as one that is off"
         );
-        let (width, height) = capture(&lit, second.width, second.height, "pdf-hover-marks-on.png")
-            .expect("a window of the page with its mark lit");
+        let (width, height) = capture(&lit, band_width, band_height, "pdf-hover-marks-on.png")
+            .expect("a window of the frame with its mark lit");
         println!(
             "PDF hover marks, Two Page on: {width} by {height}, {}",
             shots.join("pdf-hover-marks-on.png").display()
@@ -1922,5 +1945,219 @@ fn main() {
         if let Ok(mut current) = super::super::media_data::CURRENT_MEDIA.lock() {
             *current = None;
         }
+    }
+
+    /// Draw what is on screen through the app's real paint entry, and write the frame it composed out
+    /// as a picture. The handle is only the key the layered surface is kept under (see
+    /// `ensure_layered_surface`), so no window is created and the picture is of the frame a hover
+    /// would show.
+    fn capture_the_hover(media: MediaData, key: isize, name: &str) -> (u32, u32) {
+        use windows::Win32::Foundation::HWND;
+
+        if let Ok(mut current) = super::super::media_data::CURRENT_MEDIA.lock() {
+            *current = Some(media);
+        }
+        unsafe {
+            super::super::paint::render_layered_preview_at(HWND(key as *mut core::ffi::c_void), 0, 0)
+        };
+        let (pixels, size) = super::super::surfaces::LAYERED_SURFACES.with(|cell| {
+            cell.borrow()
+                .iter()
+                .find(|(held, _)| *held == key)
+                .map(|(_, surface)| {
+                    let size = (surface.width, surface.height);
+                    let pixels = unsafe {
+                        std::slice::from_raw_parts(
+                            surface.bits,
+                            size.0 as usize * size.1 as usize * 4,
+                        )
+                        .to_vec()
+                    };
+                    (pixels, size)
+                })
+        })
+        .expect("the surface the frame was composed into");
+
+        let shots = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join("preview-shots");
+        std::fs::create_dir_all(&shots).expect("a folder to write the picture into");
+        image::save_buffer(
+            shots.join(name),
+            &rgba_of_pixels(&pixels),
+            size.0,
+            size.1,
+            image::ExtendedColorType::Rgba8,
+        )
+        .expect("the picture is written");
+        println!("{}: {} by {}", shots.join(name).display(), size.0, size.1);
+        size
+    }
+
+    /// **A press on an arrow turns the page, and the number in the foot says so.**
+    ///
+    /// The marks a document's hover carries were drawn and nothing happened when they were pressed:
+    /// what is proved here is the whole road a press takes — the message through the window procedure
+    /// this app answers, the page it moves, the count it turns against, and the frame the app's own
+    /// paint entry composes of the page it landed on. The two pictures it leaves behind are the page
+    /// before the press and the page after it, with the foot saying which is which.
+    #[test]
+    fn pdf_hover_a_press_on_an_arrow_turns_the_page_and_the_foot_says_so() {
+        use windows::Win32::Foundation::{LPARAM, WPARAM};
+        use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DefWindowProcW, DestroyWindow, RegisterClassExW, WINDOW_EX_STYLE,
+            WM_LBUTTONDOWN, WNDCLASSEXW, WS_POPUP,
+        };
+
+        let _one = ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        // The page state is one for the process, so the tests that move it take turns — the same
+        // lock, taken in the same order, as the capture beside this one.
+        let _page_one = super::super::hover_page::ONE_AT_A_TIME
+            .lock()
+            .unwrap_or_else(|held| held.into_inner());
+        pdf_preview::initialize_apartment();
+        if let Ok(mut config) = crate::CONFIG.lock() {
+            config.pdf_two_page = false;
+            config.pdf_right_to_left = false;
+        }
+
+        let folder = std::env::temp_dir().join("rust-hover-preview-arrows");
+        std::fs::create_dir_all(&folder).expect("a folder to write the document into");
+        let path = folder.join("arrows.pdf");
+        std::fs::write(&path, multi_page_pdf(6)).expect("a document of six pages");
+
+        super::super::hover_page::note_shown(&path);
+        let first = load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
+            .expect("the page the hover opens on");
+        let (page_width, page_height) = (first.current_width(), first.current_height());
+        let (frame_width, frame_height) =
+            super::super::hover_band::frame_size_for((page_width, page_height));
+        assert!(
+            frame_width > page_width && frame_height > page_height,
+            "the frame keeps room for its own controls"
+        );
+        assert_eq!(
+            super::super::media_data::page_position(),
+            Some((0, 6)),
+            "the foot says the first page of six"
+        );
+
+        let (before_w, before_h) = capture_the_hover(first, 0x5A17_0005, "pdf-arrows-before.png");
+        assert_eq!(
+            (before_w, before_h),
+            (frame_width, frame_height),
+            "the picture is the whole frame, page and strips"
+        );
+
+        fn register_a_window_class() {
+            static REGISTERED: std::sync::Once = std::sync::Once::new();
+            REGISTERED.call_once(|| unsafe {
+                let hinstance = GetModuleHandleW(None).expect("the module's own handle");
+                let class = WNDCLASSEXW {
+                    cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+                    lpfnWndProc: Some(DefWindowProcW),
+                    hInstance: hinstance.into(),
+                    lpszClassName: windows::core::w!("RHP_PDF_ARROWS"),
+                    ..Default::default()
+                };
+                RegisterClassExW(&class);
+            });
+        }
+
+        // A window of the frame's own size, because a press is read against the frame it landed in.
+        unsafe { register_a_window_class() };
+        let window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE::default(),
+                windows::core::w!("RHP_PDF_ARROWS"),
+                windows::core::w!(""),
+                WS_POPUP,
+                -4000,
+                -4000,
+                frame_width as i32,
+                frame_height as i32,
+                None,
+                None,
+                None,
+                None,
+            )
+        }
+        .expect("a window to press");
+
+        let band = super::super::hover_band::boxes(frame_width as i32, frame_height as i32);
+        // **The arrows are beside the page and the marks are under it.** No control of the frame is
+        // drawn over the page, which is what a hand reading a page of Arabic asked for.
+        assert!(
+            band.after.0 >= page_width as i32,
+            "the page-after arrow is outside the page: {:?} against a page {} wide",
+            band.after,
+            page_width
+        );
+        assert!(
+            band.before.2 <= super::super::hover_band::GUTTER,
+            "the page-before arrow is outside the page"
+        );
+        assert!(
+            band.two_page.1 >= page_height as i32,
+            "the two marks are under the page"
+        );
+
+        let press = |rect: (i32, i32, i32, i32)| {
+            let (x, y) = ((rect.0 + rect.2) / 2, (rect.1 + rect.3) / 2);
+            unsafe {
+                super::super::window_proc(
+                    window,
+                    WM_LBUTTONDOWN,
+                    WPARAM(0),
+                    LPARAM(((y as isize) << 16) | (x as isize & 0xffff)),
+                );
+            }
+        };
+
+        press(band.after);
+        assert_eq!(
+            super::super::hover_page::page_for(&path),
+            1,
+            "the arrow on the right is the page after"
+        );
+
+        let second = load_pdf_first_page(&path, 1400, 1000, PreviewScale::FitToScreen)
+            .expect("the page the press turned to");
+        assert_eq!(
+            super::super::media_data::page_position(),
+            Some((1, 6)),
+            "the foot says the second page of six"
+        );
+        let (after_w, after_h) = capture_the_hover(second, 0x5A17_0005, "pdf-arrows-after.png");
+        assert_eq!((after_w, after_h), (frame_width, frame_height));
+
+        press(band.before);
+        assert_eq!(
+            super::super::hover_page::page_for(&path),
+            0,
+            "the arrow on the left is the page before"
+        );
+        press(band.before);
+        assert_eq!(
+            super::super::hover_page::page_for(&path),
+            0,
+            "the first page has nothing before it"
+        );
+        for _ in 0..12 {
+            press(band.after);
+        }
+        assert_eq!(
+            super::super::hover_page::page_for(&path),
+            5,
+            "the last page is the last"
+        );
+
+        unsafe {
+            let _ = DestroyWindow(window);
+        }
+        super::super::hover_page::forget();
     }
 }

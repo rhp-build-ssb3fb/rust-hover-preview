@@ -51,6 +51,9 @@ pub(super) fn load_media(
     // path is handed a frame and knows nothing about which file it came from (see
     // `media_data::card_caption`).
     super::media_data::set_card_caption(path);
+    // **And no page of a document until one is loaded**, so a picture shown after a book carries no
+    // page number in its foot (see `media_data::page_position`).
+    super::media_data::forget_page_position();
 
     // Every loader below reads the file's bytes, so a file whose content is still
     // in the cloud is answered here rather than after a download the user never

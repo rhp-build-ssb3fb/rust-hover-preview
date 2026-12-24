@@ -15,6 +15,33 @@ use super::*;
 /// The document on screen, and the page of it the hover is showing.
 static ON_A_PAGE: Lazy<Mutex<Option<(PathBuf, u32)>>> = Lazy::new(|| Mutex::new(None));
 
+/// How many pages the document on screen holds, as the load that drew its page counted them.
+///
+/// It is counted where the document is already open — the thread that rastered the page — rather
+/// than where a press is answered: the press arrives on the window's thread, and a count asked there
+/// is a parse of the file on the thread that draws, or nothing at all where that thread has no
+/// apartment to read it in (see `turn_the_page`).
+static PAGES_IN_IT: Lazy<Mutex<Option<(PathBuf, u32)>>> = Lazy::new(|| Mutex::new(None));
+
+/// Record how many pages the document just drawn holds.
+pub(super) fn note_count(path: &Path, count: u32) {
+    if let Ok(mut held) = PAGES_IN_IT.lock() {
+        *held = Some((path.to_path_buf(), count));
+    }
+}
+
+/// How many pages the document on screen holds, if it is the one that was counted.
+pub(super) fn count_for(path: &Path) -> Option<u32> {
+    PAGES_IN_IT
+        .lock()
+        .ok()
+        .and_then(|held| {
+            held.as_ref()
+                .filter(|(counted, _)| counted == path)
+                .map(|(_, count)| *count)
+        })
+}
+
 /// The page state is one for the whole process, so the tests that move it take turns: two at once
 /// would be one test's wheel turning another test's document. The tests of the window's own capture
 /// take it too, because a page turned through the message procedure is the same kind of reader.
@@ -55,6 +82,9 @@ pub(super) fn forget() {
     if let Ok(mut held) = ON_A_PAGE.lock() {
         *held = None;
     }
+    if let Ok(mut held) = PAGES_IN_IT.lock() {
+        *held = None;
+    }
 }
 
 /// A wheel over a hover, in the direction Windows reports it: away from the user is the page
@@ -83,8 +113,19 @@ pub(super) fn turn_the_page(step: i32) -> bool {
         return false;
     };
 
-    let Some(count) = pdf_preview::page_count(&path) else {
-        return false;
+    // **The count the load recorded, and the reader itself only as a fallback.** A press is answered
+    // on the window's thread, and a document opened there is a parse on the thread that draws; and a
+    // thread that never joined an apartment cannot read one at all, which is what a press that did
+    // nothing at all looked like. The apartment is made here for the fallback's sake.
+    let count = match count_for(&path) {
+        Some(count) => count,
+        None => {
+            pdf_preview::initialize_apartment();
+            match pdf_preview::page_count(&path) {
+                Some(count) => count,
+                None => return false,
+            }
+        }
     };
 
     let two_page = crate::engines::pdf_viewer::pdf_two_page();

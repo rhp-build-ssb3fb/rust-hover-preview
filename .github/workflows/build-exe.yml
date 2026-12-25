@@ -137,23 +137,16 @@ jobs:
           try {
             Add-Type -AssemblyName UIAutomationClient
             Add-Type -AssemblyName UIAutomationTypes
-            Add-Type @"
-              using System;
-              using System.Runtime.InteropServices;
-              public class Tray {
-                [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
-                [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);
-              }
-"@
+            $tray = Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint dx, uint dy, uint d, IntPtr e);' -Name Tray -Namespace Win -PassThru
             $root = [System.Windows.Automation.AutomationElement]::RootElement
             $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, "Show hidden icons")
             $button = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
             if ($button) {
               $rect = $button.Current.BoundingRectangle
               Write-Host ("hidden icons button at " + $rect.X + "," + $rect.Y + " " + $rect.Width + "x" + $rect.Height)
-              [Tray]::SetCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2)) | Out-Null
-              [Tray]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
-              [Tray]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
+              [Win.Tray]::SetCursorPos([int]($rect.X + $rect.Width / 2), [int]($rect.Y + $rect.Height / 2)) | Out-Null
+              [Win.Tray]::mouse_event(0x0002, 0, 0, 0, [IntPtr]::Zero)
+              [Win.Tray]::mouse_event(0x0004, 0, 0, 0, [IntPtr]::Zero)
               Start-Sleep -Seconds 2
               $flyout = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height)
               $flyoutCanvas = [System.Drawing.Graphics]::FromImage($flyout)
@@ -362,3 +355,5 @@ jobs:
 # rebuild trigger 2026-12-25 a: both copies at once, photographed
 
 # rebuild trigger 2026-12-25 b: the overflow flyout is photographed too
+
+# rebuild trigger 2026-12-25 c: the tray click is a member definition, not a here-string

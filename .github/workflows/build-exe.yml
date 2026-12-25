@@ -90,6 +90,58 @@ jobs:
       - name: Open the editor with the key and write the file back
         run: cargo test --release pin_word_editor -- --nocapture 2>&1 | Tee-Object door.log
         shell: pwsh
+      # **Two copies on one machine at once**, which is what was asked for twice: the app this one
+      # was forked from, taken from its own release, and this build standing beside it. Neither is
+      # portable here — the marker is taken out of the plain copy's folder — so each uses the
+      # machine's own folders and its own single-instance name, which is exactly the case that used
+      # to refuse to start, or take the other's logon entry. The pictures are the desktop with both
+      # trays in it, and the tray's own corner at three times the size so two 16-pixel icons can be
+      # looked at.
+      - name: Run both copies at once and photograph the tray
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Join-Path $env:RUNNER_TEMP "upstream-portable.zip"
+          $plain = Join-Path $env:RUNNER_TEMP "upstream"
+          Remove-Item -Recurse -Force $plain -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path $plain | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/cosmokud/rust-hover-preview/releases/download/v0.6.15/rust-hover-preview_0.6.15_x64-portable.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $plain -Force
+          Get-ChildItem -Recurse $plain | ForEach-Object { Write-Host $_.FullName }
+          Remove-Item -Force (Join-Path $plain ".portable") -ErrorAction SilentlyContinue
+          $theirs = Get-ChildItem -Recurse -Filter "rust-hover-preview.exe" $plain | Select-Object -First 1
+          if (-not $theirs) { Write-Host "the plain copy was not in the zip"; exit 1 }
+          $oursProcess = Start-Process -FilePath "target/release/rust-hover-preview.exe" -PassThru
+          Start-Sleep -Seconds 3
+          $theirsProcess = Start-Process -FilePath $theirs.FullName -PassThru
+          Start-Sleep -Seconds 12
+          Write-Host ("this build still running: " + (-not $oursProcess.HasExited))
+          Write-Host ("the plain copy still running: " + (-not $theirsProcess.HasExited))
+          Get-Process | Where-Object { $_.ProcessName -like "*rust-hover*" } | ForEach-Object { Write-Host ("process: " + $_.Id + " " + $_.ProcessName + " " + $_.MainWindowTitle) }
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          Write-Host ("screen: " + $screen.Width + " by " + $screen.Height)
+          $shots = "target/preview-shots"
+          New-Item -ItemType Directory -Force -Path $shots | Out-Null
+          $shot = New-Object System.Drawing.Bitmap($screen.Width, $screen.Height)
+          $canvas = [System.Drawing.Graphics]::FromImage($shot)
+          $canvas.CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+          Write-Host ("the middle of the desktop reads " + $shot.GetPixel([int]($screen.Width / 2), [int]($screen.Height / 2)).ToString())
+          $shot.Save((Join-Path $shots "two-copies.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          $corner = New-Object System.Drawing.Rectangle(($screen.Width - 420), ($screen.Height - 60), 420, 56)
+          $crop = New-Object System.Drawing.Bitmap(($corner.Width * 3), ($corner.Height * 3))
+          $tray = [System.Drawing.Graphics]::FromImage($crop)
+          $tray.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::NearestNeighbor
+          $tray.DrawImage($shot, (New-Object System.Drawing.Rectangle(0, 0, $crop.Width, $crop.Height)), $corner, [System.Drawing.GraphicsUnit]::Pixel)
+          $crop.Save((Join-Path $shots "two-copies-tray.png"), [System.Drawing.Imaging.ImageFormat]::Png)
+          if ($oursProcess.HasExited -or $theirsProcess.HasExited) {
+            Write-Host "one of the two copies did not stay up"
+            exit 1
+          }
+          Stop-Process -Id $oursProcess.Id -Force
+          Stop-Process -Id $theirsProcess.Id -Force
+        shell: pwsh
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -262,3 +314,5 @@ jobs:
 # rebuild trigger 2026-12-24 d: the arabic test is the frame, not the page
 
 # rebuild trigger 2026-12-24 e: the arabic picture is saved at the frame size it was drawn at
+
+# rebuild trigger 2026-12-25 a: both copies at once, photographed
